@@ -276,6 +276,124 @@ export async function fetchAllDrivers(): Promise<{ drivers: Driver[]; usingFallb
   return { drivers: readLocalDrivers(), usingFallback: true };
 }
 
+export async function findDriverByRegisteredPhone(
+  phoneInput: string,
+  fallbackDrivers: Driver[],
+): Promise<{ driver: Driver | null; error: string }> {
+  const cleanPhone = sanitizeMobileNumber(phoneInput);
+
+  if (cleanPhone.length !== 10) {
+    return {
+      driver: null,
+      error: 'Kripya 10 digit ka registered mobile number daalein.',
+    };
+  }
+
+  if (supabase && isSupabaseConfigured) {
+    try {
+      const variants = [cleanPhone, `91${cleanPhone}`, `+91${cleanPhone}`];
+      const { data, error } = await supabase
+        .from(DRIVERS_TABLE)
+        .select('*')
+        .in('mobile_number', variants)
+        .limit(1);
+
+      if (!error) {
+        if (Array.isArray(data) && data.length > 0) {
+          const matched = normalizeDriverRow(data[0] as Record<string, unknown>);
+          if (!matched.is_approved) {
+            return {
+              driver: null,
+              error: 'Aapka account abhi Admin verification mein pending hai.',
+            };
+          }
+          return { driver: matched, error: '' };
+        }
+        return {
+          driver: null,
+          error: 'Yeh mobile number registered driver list mein nahi hai.',
+        };
+      }
+
+      // Support tables where column is named `phone` instead of `mobile_number`
+      if (/mobile_number|column/i.test(error.message || '')) {
+        const { data: phoneData, error: phoneError } = await supabase
+          .from(DRIVERS_TABLE)
+          .select('*')
+          .in('phone', variants)
+          .limit(1);
+
+        if (!phoneError) {
+          if (Array.isArray(phoneData) && phoneData.length > 0) {
+            const matched = normalizeDriverRow(phoneData[0] as Record<string, unknown>);
+            if (!matched.is_approved) {
+              return {
+                driver: null,
+                error: 'Aapka account abhi Admin verification mein pending hai.',
+              };
+            }
+            return { driver: matched, error: '' };
+          }
+          return {
+            driver: null,
+            error: 'Yeh mobile number registered driver list mein nahi hai.',
+          };
+        }
+      }
+    } catch {
+      // Fall back to loaded drivers list on network failure
+    }
+  }
+
+  const matchedLocal = fallbackDrivers.find(
+    (d) => sanitizeMobileNumber(d.mobile_number) === cleanPhone,
+  );
+
+  if (!matchedLocal) {
+    return {
+      driver: null,
+      error: 'Yeh mobile number registered driver list mein nahi hai.',
+    };
+  }
+
+  if (!matchedLocal.is_approved) {
+    return {
+      driver: null,
+      error: 'Aapka account abhi Admin verification mein pending hai.',
+    };
+  }
+
+  return { driver: matchedLocal, error: '' };
+}
+
+export function verifyDriverPin(
+  driver: Driver,
+  pinInput: string,
+): { valid: boolean; error: string } {
+  const entered = pinInput.trim();
+  const stored = (driver.driver_pin || '').trim();
+
+  if (!entered) {
+    return { valid: false, error: 'Kripya apna Driver Password / 4-Digit PIN daalein.' };
+  }
+
+  if (!stored) {
+    return {
+      valid: false,
+      error: 'Aapke account ka Driver PIN abhi set nahi hai. Kripya Admin se PIN lein.',
+    };
+  }
+
+  if (entered !== stored) {
+    return {
+      valid: false,
+      error: 'Galat Driver Password / PIN! Kripya sahi PIN daalein.',
+    };
+  }
+
+  return { valid: true, error: '' };
+}
+
 export function authenticateDriverFromList(
   drivers: Driver[],
   phoneInput: string,
@@ -298,7 +416,7 @@ export function authenticateDriverFromList(
   if (!matchedByPhone) {
     return {
       driver: null,
-      error: 'Yeh mobile number registered nahi mila. Kripya Admin se sampark karein.',
+      error: 'Yeh mobile number registered driver list mein nahi hai.',
     };
   }
 

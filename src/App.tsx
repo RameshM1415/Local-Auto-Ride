@@ -511,7 +511,11 @@ export default function App() {
         drivers={drivers}
         onClose={() => setIsSettingsOpen(false)}
         onDriverUpdated={(updated) => {
-          setDrivers((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+          setDrivers((prev) =>
+            prev.some((d) => d.id === updated.id)
+              ? prev.map((d) => (d.id === updated.id ? updated : d))
+              : [updated, ...prev],
+          );
         }}
         onClearCacheAndReload={async () => {
           await clearLocalAppCache();
