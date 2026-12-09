@@ -108,7 +108,7 @@ export const DriverCard: React.FC<DriverCardProps> = ({ driver }) => {
           </a>
 
           <a
-            href={buildWhatsAppUrl(driver.mobile_number)}
+            href={buildWhatsAppUrl(driver.whatsapp_number || driver.mobile_number)}
             target="_blank"
             rel="noopener noreferrer"
             className="h-12 rounded-xl bg-[#065F46] hover:bg-[#047857] dark:bg-[#064E3B] dark:hover:bg-[#065F46] active:scale-[0.98] text-white dark:text-emerald-50 border border-emerald-700/20 dark:border-emerald-500/35 font-semibold text-sm flex items-center justify-center gap-2 transition-all whitespace-nowrap"

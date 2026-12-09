@@ -27,11 +27,14 @@ create table if not exists public.drivers (
   id uuid default gen_random_uuid() primary key,
   driver_name text not null,
   mobile_number text not null,
+  whatsapp_number text,
+  driver_pin text,
   vehicle_type text not null check (vehicle_type in ('E-Rickshaw (Toto)', 'Auto Rickshaw')),
   vehicle_number text not null,
   stand_area text not null,
   seating_info text default '4 Seater • Reserve & Local',
   photo_url text default '',
+  photo_updated_at timestamptz,
   is_available boolean default true,
   is_approved boolean default false,
   latitude double precision,
@@ -39,6 +42,9 @@ create table if not exists public.drivers (
   created_at timestamptz default now()
 );
 
+alter table public.drivers add column if not exists whatsapp_number text;
+alter table public.drivers add column if not exists driver_pin text;
+alter table public.drivers add column if not exists photo_updated_at timestamptz;
 alter table public.drivers add column if not exists latitude double precision;
 alter table public.drivers add column if not exists longitude double precision;
 

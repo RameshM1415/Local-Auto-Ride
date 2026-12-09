@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Moon, Plus, RefreshCw, Search, ShieldCheck, Sun, X } from 'lucide-react';
+import { Moon, Plus, RefreshCw, Search, Settings, ShieldCheck, Sun, X } from 'lucide-react';
 import { AdminDashboardModal } from './components/AdminDashboardModal';
 import { AdminLoginModal } from './components/AdminLoginModal';
 import { AutoLogo } from './components/AutoLogo';
@@ -8,8 +8,9 @@ import { DriverRegistrationModal } from './components/DriverRegistrationModal';
 import { InstallBanner } from './components/InstallBanner';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
+import { SettingsModal } from './components/SettingsModal';
 import { useTheme } from './hooks/useTheme';
-import { fetchAllDrivers } from './services/driverService';
+import { clearLocalAppCache, fetchAllDrivers } from './services/driverService';
 import type { Driver, FilterOption } from './types/driver';
 import {
   calculateDistanceKm,
@@ -37,6 +38,7 @@ export default function App() {
 
   // Modals
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [isAdminLoginOpen, setIsAdminLoginOpen] = useState(false);
   const [isAdminDashboardOpen, setIsAdminDashboardOpen] = useState(false);
@@ -249,6 +251,16 @@ export default function App() {
               <RefreshCw
                 className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-amber-600 dark:text-[#FACC15]' : ''}`}
               />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsSettingsOpen(true)}
+              aria-label="Open Settings and Driver Portal"
+              title="Settings"
+              className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#111827] dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 hover:text-slate-950 dark:text-slate-300 dark:hover:text-[#FACC15] flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <Settings className="w-4 h-4" />
             </button>
 
             <button
@@ -491,6 +503,24 @@ export default function App() {
         drivers={drivers}
         onClose={() => setIsAdminDashboardOpen(false)}
         onDriversChange={(updater) => setDrivers(updater)}
+      />
+
+      {/* Settings & Driver Portal */}
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        drivers={drivers}
+        onClose={() => setIsSettingsOpen(false)}
+        onDriverUpdated={(updated) => {
+          setDrivers((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+        }}
+        onClearCacheAndReload={async () => {
+          await clearLocalAppCache();
+          await loadDrivers(true);
+        }}
+        onOpenFullPrivacy={() => {
+          setIsSettingsOpen(false);
+          setIsPrivacyOpen(true);
+        }}
       />
 
       {/* Google Play Store Ready Privacy Policy Modal */}

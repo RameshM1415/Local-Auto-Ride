@@ -6,6 +6,7 @@ import {
   Crosshair,
   Database,
   Edit3,
+  KeyRound,
   Loader2,
   Plus,
   Shield,
@@ -18,6 +19,7 @@ import {
   createDriver,
   deleteDriver,
   formatVehicleNumber,
+  sanitizeDriverPin,
   sanitizeMobileNumber,
   updateDriver,
   uploadVehiclePhoto,
@@ -51,6 +53,8 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   // Add Vehicle form state
   const [newName, setNewName] = useState('');
   const [newMobile, setNewMobile] = useState('');
+  const [newWhatsapp, setNewWhatsapp] = useState('');
+  const [newPin, setNewPin] = useState('');
   const [newType, setNewType] = useState<VehicleType>('E-Rickshaw (Toto)');
   const [newPlate, setNewPlate] = useState('');
   const [newStand, setNewStand] = useState('');
@@ -148,8 +152,18 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     setAddError('');
     setAddSuccess('');
     const cleanMobile = sanitizeMobileNumber(newMobile);
+    const cleanWhatsapp = newWhatsapp.trim() ? sanitizeMobileNumber(newWhatsapp) : '';
+    const cleanPin = newPin.trim() ? sanitizeDriverPin(newPin) : '';
     if (newName.trim().length < 2 || cleanMobile.length !== 10 || newPlate.trim().length < 5 || newStand.trim().length < 3) {
       setAddError('Kripya sabhi zaroori jankari (Naam, 10-digit Mobile, Plate Number, Stand) sahi se bharein.');
+      return;
+    }
+    if (newWhatsapp.trim() !== '' && cleanWhatsapp.length !== 10) {
+      setAddError('WhatsApp number 10 digit ka daalein, ya khali chhodein.');
+      return;
+    }
+    if (newPin.trim() !== '' && cleanPin.length !== 4) {
+      setAddError('Driver PIN 4 digit ka hona chahiye (e.g. 1234), ya khali chhodein.');
       return;
     }
 
@@ -171,6 +185,8 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
         {
           driver_name: newName.trim(),
           mobile_number: cleanMobile,
+          whatsapp_number: cleanWhatsapp.length === 10 ? cleanWhatsapp : null,
+          driver_pin: cleanPin.length === 4 ? cleanPin : null,
           vehicle_type: newType,
           vehicle_number: formatVehicleNumber(newPlate),
           stand_area: newStand.trim(),
@@ -186,6 +202,8 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
       onDriversChange((prev) => [created, ...prev]);
       setNewName('');
       setNewMobile('');
+      setNewWhatsapp('');
+      setNewPin('');
       setNewPlate('');
       setNewStand('');
       setNewLat('');
@@ -226,9 +244,17 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
       if (editPhotoFile) {
         photoUrl = await uploadVehiclePhoto(editPhotoFile);
       }
+      const cleanWa = editingDriver.whatsapp_number
+        ? sanitizeMobileNumber(editingDriver.whatsapp_number)
+        : '';
+      const cleanPin = editingDriver.driver_pin
+        ? sanitizeDriverPin(editingDriver.driver_pin)
+        : '';
       const updated = await updateDriver(editingDriver.id, {
         driver_name: editingDriver.driver_name.trim(),
         mobile_number: sanitizeMobileNumber(editingDriver.mobile_number),
+        whatsapp_number: cleanWa.length === 10 ? cleanWa : null,
+        driver_pin: cleanPin.length === 4 ? cleanPin : null,
         vehicle_type: editingDriver.vehicle_type,
         vehicle_number: formatVehicleNumber(editingDriver.vehicle_number),
         stand_area: editingDriver.stand_area.trim(),
@@ -447,6 +473,17 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                           <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5 truncate">
                             {driver.stand_area}
                           </p>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-plate font-bold">
+                              <KeyRound className="w-3 h-3 text-amber-600 dark:text-[#FACC15]" />
+                              PIN: {driver.driver_pin || 'Not Set'}
+                            </span>
+                            {driver.whatsapp_number && driver.whatsapp_number !== driver.mobile_number && (
+                              <span className="text-emerald-700 dark:text-emerald-400 font-plate">
+                                WA: +91 {driver.whatsapp_number}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
 
@@ -675,6 +712,37 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                     onChange={(e) => setNewMobile(sanitizeMobileNumber(e.target.value))}
                     placeholder="10 digit number"
                     className="w-full h-12 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-4 text-sm font-plate text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    WhatsApp Number (Optional)
+                  </label>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    value={newWhatsapp}
+                    onChange={(e) => setNewWhatsapp(sanitizeMobileNumber(e.target.value))}
+                    placeholder="Khali = Calling number"
+                    className="w-full h-12 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-4 text-sm font-plate text-slate-900 dark:text-white placeholder:font-sans focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    4-Digit Driver PIN (Portal Login)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={newPin}
+                    onChange={(e) => setNewPin(sanitizeDriverPin(e.target.value))}
+                    placeholder="e.g. 1234"
+                    className="w-full h-12 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-4 text-sm font-plate tracking-widest text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
                   />
                 </div>
               </div>
@@ -936,6 +1004,47 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                     })
                   }
                   className="w-full h-11 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-3.5 text-sm font-plate uppercase text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  WhatsApp No. (Optional)
+                </label>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
+                  value={editingDriver.whatsapp_number || ''}
+                  onChange={(e) =>
+                    setEditingDriver({
+                      ...editingDriver,
+                      whatsapp_number: sanitizeMobileNumber(e.target.value),
+                    })
+                  }
+                  placeholder="Same as Mobile"
+                  className="w-full h-11 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-3.5 text-sm font-plate text-slate-900 dark:text-white placeholder:font-sans focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  4-Digit Driver PIN
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={editingDriver.driver_pin || ''}
+                  onChange={(e) =>
+                    setEditingDriver({
+                      ...editingDriver,
+                      driver_pin: sanitizeDriverPin(e.target.value),
+                    })
+                  }
+                  placeholder="e.g. 1234"
+                  className="w-full h-11 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-3.5 text-sm font-plate tracking-widest text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
                 />
               </div>
             </div>

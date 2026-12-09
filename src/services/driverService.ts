@@ -8,6 +8,41 @@ import {
 import type { Driver, DriverFormInput } from '../types/driver';
 
 const LOCAL_STORAGE_KEY = 'local_auto_ride_drivers_v1';
+export const PHOTO_LOCK_DAYS = 90;
+
+function normalizeDriverRow(raw: Record<string, unknown>): Driver {
+  const sampleMatch = SAMPLE_DRIVERS.find((s) => s.id === raw.id);
+  const mobile = String(raw.mobile_number ?? raw.phone ?? '');
+  return {
+    id: String(raw.id ?? ''),
+    driver_name: String(raw.driver_name ?? ''),
+    mobile_number: mobile,
+    whatsapp_number:
+      raw.whatsapp_number !== undefined && raw.whatsapp_number !== null && String(raw.whatsapp_number).trim() !== ''
+        ? String(raw.whatsapp_number)
+        : null,
+    driver_pin:
+      raw.driver_pin !== undefined && raw.driver_pin !== null && String(raw.driver_pin).trim() !== ''
+        ? String(raw.driver_pin)
+        : (sampleMatch?.driver_pin ?? null),
+    vehicle_type:
+      raw.vehicle_type === 'Auto Rickshaw' ? 'Auto Rickshaw' : 'E-Rickshaw (Toto)',
+    vehicle_number: String(raw.vehicle_number ?? ''),
+    stand_area: String(raw.stand_area ?? raw.route_area ?? ''),
+    seating_info: String(raw.seating_info ?? '4 Seater • Reserve & Local'),
+    photo_url: String(raw.photo_url ?? ''),
+    photo_updated_at:
+      typeof raw.photo_updated_at === 'string' && raw.photo_updated_at.trim() !== ''
+        ? raw.photo_updated_at
+        : null,
+    is_available: Boolean(raw.is_available ?? true),
+    is_approved: Boolean(raw.is_approved ?? false),
+    latitude: typeof raw.latitude === 'number' && Number.isFinite(raw.latitude) ? raw.latitude : null,
+    longitude:
+      typeof raw.longitude === 'number' && Number.isFinite(raw.longitude) ? raw.longitude : null,
+    created_at: String(raw.created_at ?? new Date().toISOString()),
+  };
+}
 
 function readLocalDrivers(): Driver[] {
   try {
@@ -16,12 +51,12 @@ function readLocalDrivers(): Driver[] {
       window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(SAMPLE_DRIVERS));
       return [...SAMPLE_DRIVERS];
     }
-    const parsed = JSON.parse(raw) as Driver[];
+    const parsed = JSON.parse(raw) as Record<string, unknown>[];
     if (!Array.isArray(parsed) || parsed.length === 0) {
       window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(SAMPLE_DRIVERS));
       return [...SAMPLE_DRIVERS];
     }
-    return parsed;
+    return parsed.map(normalizeDriverRow);
   } catch {
     return [...SAMPLE_DRIVERS];
   }
@@ -35,12 +70,34 @@ function writeLocalDrivers(drivers: Driver[]): void {
   }
 }
 
+export async function clearLocalAppCache(): Promise<void> {
+  try {
+    window.localStorage.removeItem(LOCAL_STORAGE_KEY);
+    window.sessionStorage.clear();
+  } catch {
+    // Ignore storage errors
+  }
+
+  try {
+    if (typeof window !== 'undefined' && 'caches' in window) {
+      const cacheNames = await window.caches.keys();
+      await Promise.all(cacheNames.map((name) => window.caches.delete(name)));
+    }
+  } catch {
+    // Ignore Cache API errors in restricted contexts
+  }
+}
+
 export function sanitizeMobileNumber(input: string): string {
   const digits = input.replace(/\D/g, '');
   if (digits.length > 10 && digits.startsWith('91')) {
     return digits.slice(-10);
   }
   return digits.slice(0, 10);
+}
+
+export function sanitizeDriverPin(input: string): string {
+  return input.replace(/\D/g, '').slice(0, 4);
 }
 
 export function formatVehicleNumber(input: string): string {
@@ -57,6 +114,62 @@ export function buildWhatsAppUrl(mobileNumber: string): string {
 export function buildCallUrl(mobileNumber: string): string {
   const clean = sanitizeMobileNumber(mobileNumber);
   return `tel:+91${clean}`;
+}
+
+export interface PhotoLockStatus {
+  isLocked: boolean;
+  unlockDate: Date | null;
+  unlockDateFormatted: string;
+  daysRemaining: number;
+}
+
+export function getPhotoLockStatus(photoUpdatedAt?: string | null): PhotoLockStatus {
+  if (!photoUpdatedAt) {
+    return {
+      isLocked: false,
+      unlockDate: null,
+      unlockDateFormatted: '',
+      daysRemaining: 0,
+    };
+  }
+
+  const updatedMs = new Date(photoUpdatedAt).getTime();
+  if (!Number.isFinite(updatedMs)) {
+    return {
+      isLocked: false,
+      unlockDate: null,
+      unlockDateFormatted: '',
+      daysRemaining: 0,
+    };
+  }
+
+  const lockDurationMs = PHOTO_LOCK_DAYS * 24 * 60 * 60 * 1000;
+  const unlockMs = updatedMs + lockDurationMs;
+  const nowMs = Date.now();
+
+  if (nowMs >= unlockMs) {
+    return {
+      isLocked: false,
+      unlockDate: new Date(unlockMs),
+      unlockDateFormatted: '',
+      daysRemaining: 0,
+    };
+  }
+
+  const unlockDate = new Date(unlockMs);
+  const daysRemaining = Math.max(1, Math.ceil((unlockMs - nowMs) / (24 * 60 * 60 * 1000)));
+  const unlockDateFormatted = unlockDate.toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+
+  return {
+    isLocked: true,
+    unlockDate,
+    unlockDateFormatted,
+    daysRemaining,
+  };
 }
 
 /**
@@ -150,7 +263,10 @@ export async function fetchAllDrivers(): Promise<{ drivers: Driver[]; usingFallb
         .order('created_at', { ascending: false });
 
       if (!error && Array.isArray(data)) {
-        return { drivers: data as Driver[], usingFallback: false };
+        return {
+          drivers: data.map((row) => normalizeDriverRow(row as Record<string, unknown>)),
+          usingFallback: false,
+        };
       }
     } catch {
       // Gracefully fall back to local cache / sample drivers
@@ -158,6 +274,57 @@ export async function fetchAllDrivers(): Promise<{ drivers: Driver[]; usingFallb
   }
 
   return { drivers: readLocalDrivers(), usingFallback: true };
+}
+
+export function authenticateDriverFromList(
+  drivers: Driver[],
+  phoneInput: string,
+  pinInput: string,
+): { driver: Driver | null; error: string } {
+  const cleanPhone = sanitizeMobileNumber(phoneInput);
+  const cleanPin = sanitizeDriverPin(pinInput);
+
+  if (cleanPhone.length !== 10) {
+    return { driver: null, error: 'Kripya 10 digit ka registered mobile number daalein.' };
+  }
+  if (cleanPin.length !== 4) {
+    return { driver: null, error: 'Kripya 4 digit ka Driver PIN daalein.' };
+  }
+
+  const matchedByPhone = drivers.find(
+    (d) => sanitizeMobileNumber(d.mobile_number) === cleanPhone,
+  );
+
+  if (!matchedByPhone) {
+    return {
+      driver: null,
+      error: 'Yeh mobile number registered nahi mila. Kripya Admin se sampark karein.',
+    };
+  }
+
+  if (!matchedByPhone.is_approved) {
+    return {
+      driver: null,
+      error: 'Aapka account abhi Admin verification me pending hai.',
+    };
+  }
+
+  const storedPin = sanitizeDriverPin(matchedByPhone.driver_pin || '');
+  if (!storedPin) {
+    return {
+      driver: null,
+      error: 'Aapke account ka Driver PIN abhi set nahi hai. Kripya Admin se PIN lein.',
+    };
+  }
+
+  if (storedPin !== cleanPin) {
+    return {
+      driver: null,
+      error: 'Galat Driver PIN! Kripya sahi 4-digit PIN daalein.',
+    };
+  }
+
+  return { driver: matchedByPhone, error: '' };
 }
 
 export async function createDriver(
@@ -169,6 +336,9 @@ export async function createDriver(
     Number.isFinite(input.latitude) &&
     typeof input.longitude === 'number' &&
     Number.isFinite(input.longitude);
+
+  const cleanWhatsapp = input.whatsapp_number ? sanitizeMobileNumber(input.whatsapp_number) : '';
+  const cleanPin = input.driver_pin ? sanitizeDriverPin(input.driver_pin) : '';
 
   const basePayload = {
     driver_name: input.driver_name.trim(),
@@ -186,8 +356,11 @@ export async function createDriver(
     is_approved: options.isApproved,
   };
 
-  const payloadWithCoords = {
+  const fullPayload = {
     ...basePayload,
+    whatsapp_number: cleanWhatsapp.length === 10 ? cleanWhatsapp : null,
+    driver_pin: cleanPin.length === 4 ? cleanPin : null,
+    photo_updated_at: input.photo_updated_at ?? null,
     latitude: hasCoords ? input.latitude! : null,
     longitude: hasCoords ? input.longitude! : null,
   };
@@ -196,23 +369,23 @@ export async function createDriver(
     try {
       const { data, error } = await supabase
         .from(DRIVERS_TABLE)
-        .insert([payloadWithCoords])
+        .insert([fullPayload])
         .select()
         .single();
 
       if (!error && data) {
-        return data as Driver;
+        return normalizeDriverRow(data as Record<string, unknown>);
       }
 
-      // Graceful retry without coordinate columns if existing Supabase table hasn't added them yet
-      if (error && /latitude|longitude|column/i.test(error.message || '')) {
+      // Graceful retry with base columns if existing Supabase table hasn't added newer optional columns yet
+      if (error && /column|schema|latitude|longitude|driver_pin|whatsapp_number|photo_updated_at/i.test(error.message || '')) {
         const { data: fallbackData, error: fallbackError } = await supabase
           .from(DRIVERS_TABLE)
           .insert([basePayload])
           .select()
           .single();
         if (!fallbackError && fallbackData) {
-          return fallbackData as Driver;
+          return normalizeDriverRow(fallbackData as Record<string, unknown>);
         }
       }
     } catch {
@@ -222,7 +395,7 @@ export async function createDriver(
 
   const newDriver: Driver = {
     id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    ...payloadWithCoords,
+    ...fullPayload,
     created_at: new Date().toISOString(),
   };
   const current = readLocalDrivers();
@@ -237,6 +410,14 @@ export async function updateDriver(
   const normalized: Partial<Omit<Driver, 'id' | 'created_at'>> = { ...updates };
   if (normalized.mobile_number !== undefined) {
     normalized.mobile_number = sanitizeMobileNumber(normalized.mobile_number);
+  }
+  if (normalized.whatsapp_number !== undefined) {
+    const cleanWa = normalized.whatsapp_number ? sanitizeMobileNumber(normalized.whatsapp_number) : '';
+    normalized.whatsapp_number = cleanWa.length === 10 ? cleanWa : null;
+  }
+  if (normalized.driver_pin !== undefined) {
+    const cleanPin = normalized.driver_pin ? sanitizeDriverPin(normalized.driver_pin) : '';
+    normalized.driver_pin = cleanPin.length === 4 ? cleanPin : null;
   }
   if (normalized.vehicle_number !== undefined) {
     normalized.vehicle_number = formatVehicleNumber(normalized.vehicle_number);
@@ -264,20 +445,27 @@ export async function updateDriver(
         .single();
 
       if (!error && data) {
-        return data as Driver;
+        return normalizeDriverRow(data as Record<string, unknown>);
       }
 
-      if (error && /latitude|longitude|column/i.test(error.message || '')) {
-        const { latitude: _lat, longitude: _lng, ...withoutCoords } = normalized;
-        if (Object.keys(withoutCoords).length > 0) {
+      if (error && /column|schema|latitude|longitude|driver_pin|whatsapp_number|photo_updated_at/i.test(error.message || '')) {
+        const {
+          latitude: _lat,
+          longitude: _lng,
+          whatsapp_number: _wa,
+          driver_pin: _pin,
+          photo_updated_at: _photoTs,
+          ...baseUpdates
+        } = normalized;
+        if (Object.keys(baseUpdates).length > 0) {
           const { data: fallbackData, error: fallbackError } = await supabase
             .from(DRIVERS_TABLE)
-            .update(withoutCoords)
+            .update(baseUpdates)
             .eq('id', id)
             .select()
             .single();
           if (!fallbackError && fallbackData) {
-            return fallbackData as Driver;
+            return normalizeDriverRow(fallbackData as Record<string, unknown>);
           }
         }
       }

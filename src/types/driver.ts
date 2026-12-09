@@ -6,11 +6,14 @@ export interface Driver {
   id: string;
   driver_name: string;
   mobile_number: string;
+  whatsapp_number?: string | null;
+  driver_pin?: string | null;
   vehicle_type: VehicleType;
   vehicle_number: string;
   stand_area: string;
   seating_info: string;
   photo_url: string;
+  photo_updated_at?: string | null;
   is_available: boolean;
   is_approved: boolean;
   latitude?: number | null;
@@ -21,11 +24,14 @@ export interface Driver {
 export interface DriverFormInput {
   driver_name: string;
   mobile_number: string;
+  whatsapp_number?: string | null;
+  driver_pin?: string | null;
   vehicle_type: VehicleType;
   vehicle_number: string;
   stand_area: string;
   seating_info: string;
   photo_url?: string;
+  photo_updated_at?: string | null;
   is_available?: boolean;
   latitude?: number | null;
   longitude?: number | null;
