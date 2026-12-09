@@ -34,8 +34,13 @@ create table if not exists public.drivers (
   photo_url text default '',
   is_available boolean default true,
   is_approved boolean default false,
+  latitude double precision,
+  longitude double precision,
   created_at timestamptz default now()
 );
+
+alter table public.drivers add column if not exists latitude double precision;
+alter table public.drivers add column if not exists longitude double precision;
 
 alter table public.drivers enable row level security;
 

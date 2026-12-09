@@ -164,7 +164,13 @@ export async function createDriver(
   input: DriverFormInput,
   options: { isApproved: boolean },
 ): Promise<Driver> {
-  const payload = {
+  const hasCoords =
+    typeof input.latitude === 'number' &&
+    Number.isFinite(input.latitude) &&
+    typeof input.longitude === 'number' &&
+    Number.isFinite(input.longitude);
+
+  const basePayload = {
     driver_name: input.driver_name.trim(),
     mobile_number: sanitizeMobileNumber(input.mobile_number),
     vehicle_type: input.vehicle_type,
@@ -180,16 +186,34 @@ export async function createDriver(
     is_approved: options.isApproved,
   };
 
+  const payloadWithCoords = {
+    ...basePayload,
+    latitude: hasCoords ? input.latitude! : null,
+    longitude: hasCoords ? input.longitude! : null,
+  };
+
   if (supabase && isSupabaseConfigured) {
     try {
       const { data, error } = await supabase
         .from(DRIVERS_TABLE)
-        .insert([payload])
+        .insert([payloadWithCoords])
         .select()
         .single();
 
       if (!error && data) {
         return data as Driver;
+      }
+
+      // Graceful retry without coordinate columns if existing Supabase table hasn't added them yet
+      if (error && /latitude|longitude|column/i.test(error.message || '')) {
+        const { data: fallbackData, error: fallbackError } = await supabase
+          .from(DRIVERS_TABLE)
+          .insert([basePayload])
+          .select()
+          .single();
+        if (!fallbackError && fallbackData) {
+          return fallbackData as Driver;
+        }
       }
     } catch {
       // Fall back to local storage if Supabase write fails
@@ -198,7 +222,7 @@ export async function createDriver(
 
   const newDriver: Driver = {
     id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    ...payload,
+    ...payloadWithCoords,
     created_at: new Date().toISOString(),
   };
   const current = readLocalDrivers();
@@ -217,6 +241,18 @@ export async function updateDriver(
   if (normalized.vehicle_number !== undefined) {
     normalized.vehicle_number = formatVehicleNumber(normalized.vehicle_number);
   }
+  if (normalized.latitude !== undefined) {
+    normalized.latitude =
+      typeof normalized.latitude === 'number' && Number.isFinite(normalized.latitude)
+        ? normalized.latitude
+        : null;
+  }
+  if (normalized.longitude !== undefined) {
+    normalized.longitude =
+      typeof normalized.longitude === 'number' && Number.isFinite(normalized.longitude)
+        ? normalized.longitude
+        : null;
+  }
 
   if (supabase && isSupabaseConfigured) {
     try {
@@ -229,6 +265,21 @@ export async function updateDriver(
 
       if (!error && data) {
         return data as Driver;
+      }
+
+      if (error && /latitude|longitude|column/i.test(error.message || '')) {
+        const { latitude: _lat, longitude: _lng, ...withoutCoords } = normalized;
+        if (Object.keys(withoutCoords).length > 0) {
+          const { data: fallbackData, error: fallbackError } = await supabase
+            .from(DRIVERS_TABLE)
+            .update(withoutCoords)
+            .eq('id', id)
+            .select()
+            .single();
+          if (!fallbackError && fallbackData) {
+            return fallbackData as Driver;
+          }
+        }
       }
     } catch {
       // Fallback below

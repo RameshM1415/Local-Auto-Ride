@@ -3,6 +3,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Crosshair,
   Database,
   Edit3,
   Loader2,
@@ -22,6 +23,7 @@ import {
   uploadVehiclePhoto,
 } from '../services/driverService';
 import type { Driver, VehicleType } from '../types/driver';
+import { hasValidCoordinates, parseCoordinate } from '../utils/location';
 import { VehicleImage } from './VehicleImage';
 
 interface AdminDashboardModalProps {
@@ -54,6 +56,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [newStand, setNewStand] = useState('');
   const [newSeating, setNewSeating] = useState('4 Seater • Reserve & Local');
   const [newAvailable, setNewAvailable] = useState(true);
+  const [newLat, setNewLat] = useState('');
+  const [newLng, setNewLng] = useState('');
+  const [isLocatingAdd, setIsLocatingAdd] = useState(false);
+  const [addLocationMsg, setAddLocationMsg] = useState('');
   const [newPhotoFile, setNewPhotoFile] = useState<File | null>(null);
   const [newPhotoPreview, setNewPhotoPreview] = useState('');
   const [addError, setAddError] = useState('');
@@ -61,6 +67,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [isAdding, setIsAdding] = useState(false);
 
   // Edit form state
+  const [editLat, setEditLat] = useState('');
+  const [editLng, setEditLng] = useState('');
+  const [isLocatingEdit, setIsLocatingEdit] = useState(false);
+  const [editLocationMsg, setEditLocationMsg] = useState('');
   const [editPhotoFile, setEditPhotoFile] = useState<File | null>(null);
   const [editPhotoPreview, setEditPhotoPreview] = useState('');
   const [isSavingEdit, setIsSavingEdit] = useState(false);
@@ -100,6 +110,39 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     setBusyId(null);
   };
 
+  const captureCurrentLocation = (target: 'add' | 'edit') => {
+    const setLocating = target === 'add' ? setIsLocatingAdd : setIsLocatingEdit;
+    const setMsg = target === 'add' ? setAddLocationMsg : setEditLocationMsg;
+    const setLat = target === 'add' ? setNewLat : setEditLat;
+    const setLng = target === 'add' ? setNewLng : setEditLng;
+
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      setMsg('Is browser me GPS location available nahi hai.');
+      return;
+    }
+
+    setLocating(true);
+    setMsg('');
+    try {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setLat(pos.coords.latitude.toFixed(6));
+          setLng(pos.coords.longitude.toFixed(6));
+          setMsg('Current stand location capture ho gayi.');
+          setLocating(false);
+        },
+        () => {
+          setMsg('Location permission denied ya GPS off hai. Aap manually bhi daal sakte hain.');
+          setLocating(false);
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
+      );
+    } catch {
+      setMsg('Location fetch nahi ho payi.');
+      setLocating(false);
+    }
+  };
+
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAddError('');
@@ -107,6 +150,13 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     const cleanMobile = sanitizeMobileNumber(newMobile);
     if (newName.trim().length < 2 || cleanMobile.length !== 10 || newPlate.trim().length < 5 || newStand.trim().length < 3) {
       setAddError('Kripya sabhi zaroori jankari (Naam, 10-digit Mobile, Plate Number, Stand) sahi se bharein.');
+      return;
+    }
+
+    const parsedLat = parseCoordinate(newLat);
+    const parsedLng = parseCoordinate(newLng);
+    if ((newLat.trim() !== '' || newLng.trim() !== '') && !hasValidCoordinates(parsedLat, parsedLng)) {
+      setAddError('Kripya sahi Latitude (-90 se 90) aur Longitude (-180 se 180) daalein, ya dono khali chhodein.');
       return;
     }
 
@@ -127,6 +177,8 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
           seating_info: newSeating.trim(),
           photo_url: photoUrl,
           is_available: newAvailable,
+          latitude: parsedLat,
+          longitude: parsedLng,
         },
         { isApproved: true },
       );
@@ -136,6 +188,9 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
       setNewMobile('');
       setNewPlate('');
       setNewStand('');
+      setNewLat('');
+      setNewLng('');
+      setAddLocationMsg('');
       setNewPhotoFile(null);
       setNewPhotoPreview('');
       setAddSuccess(`${created.driver_name} (${created.vehicle_number}) live list me add ho gaya!`);
@@ -148,6 +203,9 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
 
   const openEditor = (driver: Driver) => {
     setEditingDriver({ ...driver });
+    setEditLat(hasValidCoordinates(driver.latitude, driver.longitude) ? String(driver.latitude) : '');
+    setEditLng(hasValidCoordinates(driver.latitude, driver.longitude) ? String(driver.longitude) : '');
+    setEditLocationMsg('');
     setEditPhotoFile(null);
     setEditPhotoPreview(driver.photo_url);
   };
@@ -155,6 +213,13 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingDriver) return;
+    const parsedLat = parseCoordinate(editLat);
+    const parsedLng = parseCoordinate(editLng);
+    if ((editLat.trim() !== '' || editLng.trim() !== '') && !hasValidCoordinates(parsedLat, parsedLng)) {
+      setEditLocationMsg('Kripya sahi Latitude aur Longitude daalein, ya dono khali chhodein.');
+      return;
+    }
+
     setIsSavingEdit(true);
     try {
       let photoUrl = editingDriver.photo_url;
@@ -170,6 +235,8 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
         seating_info: editingDriver.seating_info.trim(),
         is_available: editingDriver.is_available,
         photo_url: photoUrl,
+        latitude: parsedLat,
+        longitude: parsedLng,
       });
       if (updated) {
         onDriversChange((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
@@ -654,6 +721,61 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 />
               </div>
 
+              {/* Optional Stand GPS Coordinates */}
+              <div className="rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Stand GPS Coordinates (Optional — 2 km nearby filter)
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isLocatingAdd}
+                    onClick={() => captureCurrentLocation('add')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FACC15] hover:bg-yellow-300 disabled:opacity-60 text-[#090D16] text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    {isLocatingAdd ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Crosshair className="w-3.5 h-3.5" />
+                    )}
+                    <span>Use Current Location</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                      Latitude
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={newLat}
+                      onChange={(e) => setNewLat(e.target.value)}
+                      placeholder="e.g. 26.8467"
+                      className="w-full h-10 rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 px-3 text-xs font-plate text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                      Longitude
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={newLng}
+                      onChange={(e) => setNewLng(e.target.value)}
+                      placeholder="e.g. 80.9462"
+                      className="w-full h-10 rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 px-3 text-xs font-plate text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
+                    />
+                  </div>
+                </div>
+
+                {addLocationMsg && (
+                  <p className="text-xs text-slate-600 dark:text-slate-400">{addLocationMsg}</p>
+                )}
+              </div>
+
               <div className="flex items-center justify-between rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-4 py-3">
                 <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
                   Initial Live Status
@@ -845,6 +967,59 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 }
                 className="w-full h-11 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-3.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
               />
+            </div>
+
+            {/* Optional Stand GPS Coordinates */}
+            <div className="rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Stand GPS Location (Optional)
+                </span>
+                <button
+                  type="button"
+                  disabled={isLocatingEdit}
+                  onClick={() => captureCurrentLocation('edit')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#FACC15] hover:bg-yellow-300 disabled:opacity-60 text-[#090D16] text-xs font-bold transition-colors cursor-pointer"
+                >
+                  {isLocatingEdit ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Crosshair className="w-3.5 h-3.5" />
+                  )}
+                  <span>Use Current Location</span>
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                    Latitude
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={editLat}
+                    onChange={(e) => setEditLat(e.target.value)}
+                    placeholder="e.g. 26.8467"
+                    className="w-full h-10 rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 px-3 text-xs font-plate text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                    Longitude
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={editLng}
+                    onChange={(e) => setEditLng(e.target.value)}
+                    placeholder="e.g. 80.9462"
+                    className="w-full h-10 rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 px-3 text-xs font-plate text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
+                  />
+                </div>
+              </div>
+              {editLocationMsg && (
+                <p className="text-xs text-slate-600 dark:text-slate-400">{editLocationMsg}</p>
+              )}
             </div>
 
             <div>

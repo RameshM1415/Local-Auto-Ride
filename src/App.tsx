@@ -11,6 +11,12 @@ import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
 import { useTheme } from './hooks/useTheme';
 import { fetchAllDrivers } from './services/driverService';
 import type { Driver, FilterOption } from './types/driver';
+import {
+  calculateDistanceKm,
+  hasValidCoordinates,
+  NEARBY_RADIUS_KM,
+  type Coordinates,
+} from './utils/location';
 
 const FILTER_OPTIONS: { id: FilterOption; label: string }[] = [
   { id: 'all', label: 'All Vehicles' },
@@ -26,6 +32,8 @@ export default function App() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<FilterOption>('all');
+  const [userCoords, setUserCoords] = useState<Coordinates | null>(null);
+  const locationRequestedRef = useRef(false);
 
   // Modals
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
@@ -35,6 +43,32 @@ export default function App() {
 
   // 4-tap secret admin access within 2 seconds
   const tapTimestampsRef = useRef<number[]>([]);
+
+  const requestUserLocation = useCallback(() => {
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      return;
+    }
+    try {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const { latitude, longitude } = position.coords;
+          if (hasValidCoordinates(latitude, longitude)) {
+            setUserCoords({ latitude, longitude });
+          }
+        },
+        () => {
+          // Graceful fallback: permission denied, unavailable, or timed out
+        },
+        {
+          enableHighAccuracy: false,
+          timeout: 8000,
+          maximumAge: 60000,
+        },
+      );
+    } catch {
+      // Graceful fallback if geolocation API throws in restricted environments
+    }
+  }, []);
 
   const loadDrivers = useCallback(async (silent = false) => {
     if (silent) {
@@ -54,6 +88,13 @@ export default function App() {
   useEffect(() => {
     loadDrivers(false);
   }, [loadDrivers]);
+
+  useEffect(() => {
+    if (activeFilter === 'all' && !locationRequestedRef.current) {
+      locationRequestedRef.current = true;
+      requestUserLocation();
+    }
+  }, [activeFilter, requestUserLocation]);
 
   const handleSecretHeaderTap = () => {
     const now = Date.now();
@@ -76,21 +117,65 @@ export default function App() {
     [drivers],
   );
 
+  // Background 2 km Haversine filter strictly for the "All Vehicles" tab with graceful fallback
+  const allVehiclesDrivers = useMemo(() => {
+    if (!userCoords) {
+      return approvedDrivers;
+    }
+
+    const withCoords = approvedDrivers.filter((d) =>
+      hasValidCoordinates(d.latitude, d.longitude),
+    );
+
+    // If no drivers have saved coordinates yet, fall back gracefully to all approved drivers
+    if (withCoords.length === 0) {
+      return approvedDrivers;
+    }
+
+    const nearbyWithCoords = withCoords
+      .map((driver) => ({
+        driver,
+        distance: calculateDistanceKm(
+          userCoords.latitude,
+          userCoords.longitude,
+          driver.latitude!,
+          driver.longitude!,
+        ),
+      }))
+      .filter((item) => item.distance <= NEARBY_RADIUS_KM)
+      .sort((a, b) => {
+        const availDiff = Number(b.driver.is_available) - Number(a.driver.is_available);
+        return availDiff !== 0 ? availDiff : a.distance - b.distance;
+      })
+      .map((item) => item.driver);
+
+    if (nearbyWithCoords.length > 0) {
+      return nearbyWithCoords;
+    }
+
+    // If no coordinated driver is within 2 km, fall back to uncoordinated drivers if any exist
+    const withoutCoords = approvedDrivers.filter(
+      (d) => !hasValidCoordinates(d.latitude, d.longitude),
+    );
+    return withoutCoords.length > 0 ? withoutCoords : [];
+  }, [approvedDrivers, userCoords]);
+
   const counts = useMemo(
     () => ({
-      all: approvedDrivers.length,
+      all: allVehiclesDrivers.length,
       'E-Rickshaw (Toto)': approvedDrivers.filter((d) => d.vehicle_type === 'E-Rickshaw (Toto)')
         .length,
       'Auto Rickshaw': approvedDrivers.filter((d) => d.vehicle_type === 'Auto Rickshaw').length,
       available: approvedDrivers.filter((d) => d.is_available).length,
     }),
-    [approvedDrivers],
+    [allVehiclesDrivers, approvedDrivers],
   );
 
   const filteredDrivers = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
+    const baseList = activeFilter === 'all' ? allVehiclesDrivers : approvedDrivers;
 
-    return approvedDrivers.filter((driver) => {
+    return baseList.filter((driver) => {
       if (activeFilter === 'available' && !driver.is_available) return false;
       if (
         (activeFilter === 'E-Rickshaw (Toto)' || activeFilter === 'Auto Rickshaw') &&
@@ -113,7 +198,7 @@ export default function App() {
 
       return haystack.includes(query);
     });
-  }, [approvedDrivers, activeFilter, searchQuery]);
+  }, [allVehiclesDrivers, approvedDrivers, activeFilter, searchQuery]);
 
   const handleResetFilters = () => {
     setSearchQuery('');
@@ -224,7 +309,12 @@ export default function App() {
                   type="button"
                   role="tab"
                   aria-selected={isActive}
-                  onClick={() => setActiveFilter(option.id)}
+                  onClick={() => {
+                    setActiveFilter(option.id);
+                    if (option.id === 'all') {
+                      requestUserLocation();
+                    }
+                  }}
                   className={`min-h-[42px] px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                     isActive
                       ? 'bg-[#FACC15] text-[#090D16] shadow-sm'

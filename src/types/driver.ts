@@ -13,6 +13,8 @@ export interface Driver {
   photo_url: string;
   is_available: boolean;
   is_approved: boolean;
+  latitude?: number | null;
+  longitude?: number | null;
   created_at: string;
 }
 
@@ -25,4 +27,6 @@ export interface DriverFormInput {
   seating_info: string;
   photo_url?: string;
   is_available?: boolean;
+  latitude?: number | null;
+  longitude?: number | null;
 }

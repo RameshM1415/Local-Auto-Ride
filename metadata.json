@@ -1,6 +1,6 @@
 {
   "name": "Local Auto Ride",
   "description": "Apne Area Ka Auto & Toto Turant Bulayein — Installable local E-Rickshaw (Toto) and Auto Rickshaw directory PWA for Indian towns and villages.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["geolocation"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
