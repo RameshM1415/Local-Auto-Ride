@@ -42,8 +42,6 @@ import type { Driver } from '../types/driver';
 import { WhatsAppIcon } from './AutoLogo';
 import { VehicleImage } from './VehicleImage';
 
-const DRIVER_SESSION_STORAGE_KEY = 'local_auto_ride_driver_session_id';
-
 // Replace with your real 12-digit support number (including 91 country code)
 const SUPPORT_PHONE = '91XXXXXXXXXX';
 
@@ -75,14 +73,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [shareMessage, setShareMessage] = useState('');
   const [isSupportExpanded, setIsSupportExpanded] = useState(false);
 
-  // 2-Step Driver Login state
-  const [loggedInDriverId, setLoggedInDriverId] = useState<string | null>(() => {
-    try {
-      return window.localStorage.getItem(DRIVER_SESSION_STORAGE_KEY);
-    } catch {
-      return null;
-    }
-  });
+  // 2-Step Driver Login state (strictly temporary in React memory only)
+  const [loggedInDriverId, setLoggedInDriverId] = useState<string | null>(null);
   const [loginPhone, setLoginPhone] = useState('');
   const [isCheckingPhone, setIsCheckingPhone] = useState(false);
   const [verifiedDriverForStep2, setVerifiedDriverForStep2] = useState<Driver | null>(null);
@@ -112,18 +104,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     ? drivers.find((d) => d.id === loggedInDriverId && d.is_approved) ?? null
     : null;
 
-  // Always open on the clean General Settings screen
+  const clearDriverSession = () => {
+    setLoggedInDriverId(null);
+    setVerifiedDriverForStep2(null);
+    setLoginPhone('');
+    setLoginPin('');
+    setShowPin(false);
+    setLoginError('');
+    setSelectedPhotoFile(null);
+    setSelectedPhotoPreview('');
+    setProfileError('');
+    setProfileSuccess('');
+    setPhotoError('');
+    setPhotoSuccess('');
+  };
+
+  // Purge any previously stored driver session key on mount
   useEffect(() => {
-    if (isOpen) {
-      setView('general');
-      setCacheMessage('');
-      setShareMessage('');
-      setLoginError('');
-      setProfileError('');
-      setProfileSuccess('');
-      setPhotoError('');
-      setPhotoSuccess('');
+    try {
+      window.localStorage.removeItem('local_auto_ride_driver_session_id');
+      window.sessionStorage.removeItem('local_auto_ride_driver_session_id');
+    } catch {
+      // Ignore storage errors
     }
+  }, []);
+
+  // Always reset to General Settings and clear any logged-in driver whenever modal opens or closes
+  useEffect(() => {
+    setView('general');
+    setCacheMessage('');
+    setShareMessage('');
+    clearDriverSession();
   }, [isOpen]);
 
   // Sync editor fields when active driver updates
@@ -136,15 +147,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setEditAvailable(activeDriver.is_available);
   }, [activeDriver, view]);
 
-  // Clear stale session if driver no longer exists
+  // Clear temporary session if driver is deleted or unapproved while open
   useEffect(() => {
     if (loggedInDriverId && drivers.length > 0 && !activeDriver) {
-      setLoggedInDriverId(null);
-      try {
-        window.localStorage.removeItem(DRIVER_SESSION_STORAGE_KEY);
-      } catch {
-        // Ignore storage errors
-      }
+      clearDriverSession();
+      setView('general');
     }
   }, [loggedInDriverId, drivers, activeDriver]);
 
@@ -154,21 +161,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     ? getPhotoLockStatus(activeDriver.photo_updated_at)
     : getPhotoLockStatus(null);
 
-  // Open Driver Login (or straight to Driver Dashboard if already signed in)
+  // ALWAYS start fresh at Step 1 (Registered Mobile Number verification)
   const handleOpenDriverPortal = () => {
-    setLoginError('');
-    setProfileError('');
-    setProfileSuccess('');
-    setPhotoError('');
-    setPhotoSuccess('');
-
-    if (activeDriver) {
-      setView('driver-dashboard');
-      return;
-    }
-
-    setVerifiedDriverForStep2(null);
-    setLoginPin('');
+    clearDriverSession();
     setView('driver-login-phone');
   };
 
@@ -213,12 +208,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     // Ensure driver exists in app state (in case newly added in Supabase)
     onDriverUpdated(verifiedDriverForStep2);
 
+    // Keep login strictly in React component state (never persisted to storage)
     setLoggedInDriverId(verifiedDriverForStep2.id);
-    try {
-      window.localStorage.setItem(DRIVER_SESSION_STORAGE_KEY, verifiedDriverForStep2.id);
-    } catch {
-      // Ignore storage errors
-    }
 
     setEditName(verifiedDriverForStep2.driver_name);
     setEditPhone(verifiedDriverForStep2.mobile_number);
@@ -232,21 +223,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleDriverLogout = () => {
-    setLoggedInDriverId(null);
-    setVerifiedDriverForStep2(null);
-    setLoginPhone('');
-    setLoginPin('');
-    setSelectedPhotoFile(null);
-    setSelectedPhotoPreview('');
-    setProfileError('');
-    setProfileSuccess('');
-    setPhotoError('');
-    setPhotoSuccess('');
-    try {
-      window.localStorage.removeItem(DRIVER_SESSION_STORAGE_KEY);
-    } catch {
-      // Ignore storage errors
-    }
+    clearDriverSession();
     setView('general');
   };
 
@@ -423,12 +400,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleBackNavigation = () => {
-    setLoginError('');
     if (view === 'driver-login-pin') {
+      setVerifiedDriverForStep2(null);
+      setLoginPin('');
+      setShowPin(false);
+      setLoginError('');
       setView('driver-login-phone');
       return;
     }
+    // Navigating back from Driver Dashboard or Step 1 logs out immediately
+    clearDriverSession();
     setView('general');
+  };
+
+  const handleCloseModal = () => {
+    clearDriverSession();
+    setView('general');
+    onClose();
   };
 
   const headerTitle =
@@ -497,7 +485,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleCloseModal}
               aria-label="Close settings"
               className="min-h-[38px] min-w-[38px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
             >
