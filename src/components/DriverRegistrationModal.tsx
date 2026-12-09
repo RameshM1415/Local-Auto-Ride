@@ -140,23 +140,25 @@ export const DriverRegistrationModal: React.FC<DriverRegistrationModalProps> = (
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 dark:bg-black/80 backdrop-blur-sm sm:p-4"
       onClick={handleClose}
     >
       <div
-        className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#111827] border-t sm:border border-slate-800 shadow-2xl"
+        className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#111827] border-t sm:border border-slate-200 dark:border-slate-800 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Mobile grab handle */}
         <div className="sm:hidden pt-3 pb-1 flex justify-center">
-          <div className="w-10 h-1.5 rounded-full bg-slate-700" />
+          <div className="w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700" />
         </div>
 
         {/* Header */}
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-4 bg-[#111827]/95 backdrop-blur-md border-b border-slate-800">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-4 bg-white/95 dark:bg-[#111827]/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
           <div>
-            <h2 className="text-lg font-bold text-white">+ Apna Auto / Toto Jodein</h2>
-            <p className="text-xs text-slate-400">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+              + Apna Auto / Toto Jodein
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
               Free me apna Auto ya E-Rickshaw list karein aur direct sawari payein
             </p>
           </div>
@@ -164,7 +166,7 @@ export const DriverRegistrationModal: React.FC<DriverRegistrationModalProps> = (
             type="button"
             onClick={handleClose}
             aria-label="Close registration modal"
-            className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+            className="min-h-[44px] min-w-[44px] rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -172,11 +174,13 @@ export const DriverRegistrationModal: React.FC<DriverRegistrationModalProps> = (
 
         {submittedSuccess ? (
           <div className="p-6 text-center">
-            <div className="mx-auto w-16 h-16 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
-              <CheckCircle2 className="w-9 h-9 text-emerald-400" />
+            <div className="mx-auto w-16 h-16 rounded-2xl bg-emerald-100 dark:bg-emerald-500/15 border border-emerald-300/70 dark:border-emerald-500/30 flex items-center justify-center">
+              <CheckCircle2 className="w-9 h-9 text-emerald-600 dark:text-emerald-400" />
             </div>
-            <h3 className="mt-4 text-xl font-bold text-white">Registration Safal Raha!</h3>
-            <p className="mt-2.5 text-sm leading-relaxed text-slate-200 bg-[#090D16] border border-slate-800 rounded-2xl p-4">
+            <h3 className="mt-4 text-xl font-bold text-slate-900 dark:text-white">
+              Registration Safal Raha!
+            </h3>
+            <p className="mt-2.5 text-sm leading-relaxed text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
               Aapki request bhej di gayi hai! Admin verify karne ke baad aapka Auto/Toto app par live dikhne lagega.
             </p>
             <button
@@ -192,7 +196,7 @@ export const DriverRegistrationModal: React.FC<DriverRegistrationModalProps> = (
             {errorMsg && (
               <div
                 role="alert"
-                className="rounded-xl bg-red-500/15 border border-red-500/35 px-4 py-3 text-sm text-red-200"
+                className="rounded-xl bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/35 px-4 py-3 text-sm text-red-700 dark:text-red-200"
               >
                 {errorMsg}
               </div>
@@ -200,7 +204,7 @@ export const DriverRegistrationModal: React.FC<DriverRegistrationModalProps> = (
 
             {/* Vehicle Type Selector */}
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-2">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
                 Gaadi ka Prakar (Vehicle Type) *
               </label>
               <div className="grid grid-cols-2 gap-2.5">
@@ -214,7 +218,7 @@ export const DriverRegistrationModal: React.FC<DriverRegistrationModalProps> = (
                       className={`h-12 rounded-xl text-sm font-bold border transition-all cursor-pointer ${
                         active
                           ? 'bg-[#FACC15] text-[#090D16] border-[#FACC15]'
-                          : 'bg-[#090D16] text-slate-300 border-slate-800 hover:border-slate-700'
+                          : 'bg-slate-50 dark:bg-[#090D16] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
                       }`}
                     >
                       {type}
@@ -226,7 +230,7 @@ export const DriverRegistrationModal: React.FC<DriverRegistrationModalProps> = (
 
             {/* Driver Name */}
             <div>
-              <label htmlFor="reg-driver-name" className="block text-xs font-semibold text-slate-300 mb-1.5">
+              <label htmlFor="reg-driver-name" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                 Driver ka Naam (Driver Name) *
               </label>
               <input
@@ -236,18 +240,18 @@ export const DriverRegistrationModal: React.FC<DriverRegistrationModalProps> = (
                 value={driverName}
                 onChange={(e) => setDriverName(e.target.value)}
                 placeholder="Jaise: Ramesh Yadav"
-                className="w-full h-12 rounded-xl bg-[#090D16] border border-slate-800 px-4 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-[#FACC15]"
+                className="w-full h-12 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-4 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
               />
             </div>
 
             {/* Mobile Number & Vehicle Number */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label htmlFor="reg-mobile" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label htmlFor="reg-mobile" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                   Mobile Number (10 Digit) *
                 </label>
-                <div className="flex items-center h-12 rounded-xl bg-[#090D16] border border-slate-800 focus-within:border-[#FACC15] overflow-hidden">
-                  <span className="px-3 text-sm font-semibold text-slate-400 border-r border-slate-800 select-none">
+                <div className="flex items-center h-12 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 focus-within:border-amber-500 dark:focus-within:border-[#FACC15] overflow-hidden">
+                  <span className="px-3 text-sm font-semibold text-slate-500 dark:text-slate-400 border-r border-slate-200 dark:border-slate-800 select-none">
                     +91
                   </span>
                   <input
@@ -259,13 +263,13 @@ export const DriverRegistrationModal: React.FC<DriverRegistrationModalProps> = (
                     value={mobileNumber}
                     onChange={(e) => setMobileNumber(sanitizeMobileNumber(e.target.value))}
                     placeholder="9839XXXXXX"
-                    className="w-full h-full bg-transparent px-3 text-sm font-plate text-white placeholder:text-slate-500 focus:outline-none"
+                    className="w-full h-full bg-transparent px-3 text-sm font-plate text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="reg-vehicle-no" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label htmlFor="reg-vehicle-no" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                   Gaadi Number (Vehicle Plate) *
                 </label>
                 <input
@@ -275,14 +279,14 @@ export const DriverRegistrationModal: React.FC<DriverRegistrationModalProps> = (
                   value={vehicleNumber}
                   onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())}
                   placeholder="UP 55 AT 4521"
-                  className="w-full h-12 rounded-xl bg-[#090D16] border border-slate-800 px-4 text-sm font-plate uppercase text-white placeholder:text-slate-500 focus:outline-none focus:border-[#FACC15]"
+                  className="w-full h-12 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-4 text-sm font-plate uppercase text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
                 />
               </div>
             </div>
 
             {/* Stand / Route Area */}
             <div>
-              <label htmlFor="reg-stand" className="block text-xs font-semibold text-slate-300 mb-1.5">
+              <label htmlFor="reg-stand" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                 Stand / Gaon / Route Area *
               </label>
               <input
@@ -292,13 +296,13 @@ export const DriverRegistrationModal: React.FC<DriverRegistrationModalProps> = (
                 value={standArea}
                 onChange={(e) => setStandArea(e.target.value)}
                 placeholder="Jaise: Railway Station Stand · Main Bazaar & Bus Stand"
-                className="w-full h-12 rounded-xl bg-[#090D16] border border-slate-800 px-4 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-[#FACC15]"
+                className="w-full h-12 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-4 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
               />
             </div>
 
             {/* Seating & Booking Info */}
             <div>
-              <label htmlFor="reg-seating" className="block text-xs font-semibold text-slate-300 mb-1.5">
+              <label htmlFor="reg-seating" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                 Seating aur Booking Jankari
               </label>
               <input
@@ -307,7 +311,7 @@ export const DriverRegistrationModal: React.FC<DriverRegistrationModalProps> = (
                 value={seatingInfo}
                 onChange={(e) => setSeatingInfo(e.target.value)}
                 placeholder="4 Seater • Reserve & Local"
-                className="w-full h-11 rounded-xl bg-[#090D16] border border-slate-800 px-4 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-[#FACC15]"
+                className="w-full h-11 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-4 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
               />
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {SEATING_PRESETS[vehicleType].map((preset) => (
@@ -317,8 +321,8 @@ export const DriverRegistrationModal: React.FC<DriverRegistrationModalProps> = (
                     onClick={() => setSeatingInfo(preset)}
                     className={`px-2.5 py-1 rounded-lg text-xs transition-colors cursor-pointer ${
                       seatingInfo === preset
-                        ? 'bg-[#FACC15]/20 text-[#FACC15] border border-[#FACC15]/40'
-                        : 'bg-[#090D16] text-slate-400 border border-slate-800 hover:text-slate-200'
+                        ? 'bg-amber-100 dark:bg-[#FACC15]/20 text-amber-800 dark:text-[#FACC15] border border-amber-300 dark:border-[#FACC15]/40 font-semibold'
+                        : 'bg-slate-50 dark:bg-[#090D16] text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
                     {preset}
@@ -329,10 +333,10 @@ export const DriverRegistrationModal: React.FC<DriverRegistrationModalProps> = (
 
             {/* Vehicle Photo Upload */}
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                 Auto / Toto ki Photo (Camera ya Gallery se)
               </label>
-              <label className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-700 bg-[#090D16] hover:border-[#FACC15]/60 p-4 cursor-pointer transition-colors">
+              <label className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#090D16] hover:border-amber-500 dark:hover:border-[#FACC15]/60 p-4 cursor-pointer transition-colors">
                 {photoPreview ? (
                   <div className="w-full space-y-2.5">
                     <img
@@ -340,20 +344,20 @@ export const DriverRegistrationModal: React.FC<DriverRegistrationModalProps> = (
                       alt="Vehicle preview"
                       className="w-full h-44 object-cover rounded-xl"
                     />
-                    <div className="flex items-center justify-center gap-2 text-xs font-semibold text-[#FACC15]">
+                    <div className="flex items-center justify-center gap-2 text-xs font-semibold text-amber-700 dark:text-[#FACC15]">
                       <Camera className="w-4 h-4" />
                       <span>Photo Badlein (Change Photo)</span>
                     </div>
                   </div>
                 ) : (
                   <div className="py-3 flex flex-col items-center text-center">
-                    <div className="w-11 h-11 rounded-xl bg-[#FACC15]/15 text-[#FACC15] flex items-center justify-center mb-2">
+                    <div className="w-11 h-11 rounded-xl bg-amber-100 dark:bg-[#FACC15]/15 text-amber-700 dark:text-[#FACC15] flex items-center justify-center mb-2">
                       <Upload className="w-5 h-5" />
                     </div>
-                    <span className="text-sm font-semibold text-white">
+                    <span className="text-sm font-semibold text-slate-900 dark:text-white">
                       Photo Chunein ya Camera Kholen
                     </span>
-                    <span className="text-xs text-slate-400 mt-0.5">
+                    <span className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                       Saaf photo upload karne se sawari jaldi bharosa karti hai
                     </span>
                   </div>

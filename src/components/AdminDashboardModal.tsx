@@ -191,19 +191,19 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#090D16] overflow-hidden">
+    <div className="fixed inset-0 z-50 flex flex-col bg-slate-50 dark:bg-[#090D16] overflow-hidden transition-colors">
       {/* Top Bar */}
-      <header className="shrink-0 bg-[#111827] border-b border-slate-800 px-4 py-3">
+      <header className="shrink-0 bg-white dark:bg-[#111827] border-b border-slate-200 dark:border-slate-800 px-4 py-3">
         <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-[#FACC15] text-[#090D16] flex items-center justify-center shrink-0">
               <Shield className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-base font-extrabold text-white truncate">
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-white truncate">
                 Admin Dashboard
               </h2>
-              <p className="text-xs text-slate-400 truncate">
+              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                 Local Auto Ride · Driver Approvals &amp; Live Fleet Control
               </p>
             </div>
@@ -212,7 +212,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer"
+            className="min-h-[40px] px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
             Close
@@ -225,21 +225,23 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
         <div className="max-w-5xl mx-auto space-y-5 pb-12">
           {/* Quick Stats Bar */}
           <div className="grid grid-cols-3 gap-3">
-            <div className="rounded-2xl bg-[#111827] border border-slate-800 p-4">
-              <p className="text-xs font-medium text-slate-400">Total Drivers</p>
-              <p className="mt-1 text-2xl sm:text-3xl font-extrabold text-white tabular-nums">
+            <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-4 shadow-xs dark:shadow-none">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Drivers</p>
+              <p className="mt-1 text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tabular-nums">
                 {approvedDrivers.length}
               </p>
             </div>
-            <div className="rounded-2xl bg-[#111827] border border-slate-800 p-4">
-              <p className="text-xs font-medium text-slate-400">Available Now</p>
-              <p className="mt-1 text-2xl sm:text-3xl font-extrabold text-emerald-400 tabular-nums">
+            <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-4 shadow-xs dark:shadow-none">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Available Now</p>
+              <p className="mt-1 text-2xl sm:text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">
                 {availableCount}
               </p>
             </div>
-            <div className="rounded-2xl bg-[#111827] border border-slate-800 p-4">
-              <p className="text-xs font-medium text-slate-400">Pending Requests</p>
-              <p className="mt-1 text-2xl sm:text-3xl font-extrabold text-[#FACC15] tabular-nums">
+            <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-4 shadow-xs dark:shadow-none">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                Pending Requests
+              </p>
+              <p className="mt-1 text-2xl sm:text-3xl font-extrabold text-amber-600 dark:text-[#FACC15] tabular-nums">
                 {pendingDrivers.length}
               </p>
             </div>
@@ -247,10 +249,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
 
           {/* Optional Supabase Setup Helper (only visible in Admin if keys not yet connected) */}
           {!isSupabaseConfigured && (
-            <div className="rounded-2xl bg-[#111827] border border-slate-800 p-4">
+            <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-4 shadow-xs dark:shadow-none">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 text-sm text-slate-200">
-                  <Database className="w-4 h-4 text-[#FACC15] shrink-0" />
+                <div className="flex items-center gap-2.5 text-sm text-slate-700 dark:text-slate-200">
+                  <Database className="w-4 h-4 text-amber-600 dark:text-[#FACC15] shrink-0" />
                   <span>
                     Supabase keys set nahi hain — abhi local storage mode chal raha hai.
                   </span>
@@ -258,7 +260,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowSqlHelper((prev) => !prev)}
-                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-[#FACC15] cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold text-amber-700 dark:text-[#FACC15] cursor-pointer"
                 >
                   {showSqlHelper ? 'Hide SQL' : 'Supabase Table SQL Dekhein'}
                 </button>
@@ -266,20 +268,20 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
               {showSqlHelper && (
                 <div className="mt-3">
                   <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-xs text-slate-400">
-                      Set <code className="text-slate-200">VITE_SUPABASE_URL</code> &amp;{' '}
-                      <code className="text-slate-200">VITE_SUPABASE_ANON_KEY</code> in env vars:
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      Set <code className="text-slate-900 dark:text-slate-200">VITE_SUPABASE_URL</code> &amp;{' '}
+                      <code className="text-slate-900 dark:text-slate-200">VITE_SUPABASE_ANON_KEY</code> in env vars:
                     </span>
                     <button
                       type="button"
                       onClick={handleCopySql}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 text-xs text-white hover:bg-slate-700 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-xs text-slate-900 dark:text-white dark:hover:bg-slate-700 cursor-pointer"
                     >
-                      {copiedSql ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedSql ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                       {copiedSql ? 'Copied' : 'Copy SQL'}
                     </button>
                   </div>
-                  <pre className="p-3 rounded-xl bg-[#090D16] border border-slate-800 text-[11px] text-slate-300 overflow-x-auto font-plate">
+                  <pre className="p-3 rounded-xl bg-slate-900 dark:bg-[#090D16] border border-slate-800 text-[11px] text-slate-200 overflow-x-auto font-plate">
                     {SUPABASE_SETUP_SQL}
                   </pre>
                 </div>
@@ -295,7 +297,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
               className={`min-h-[44px] px-4 rounded-xl text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 activeTab === 'live'
                   ? 'bg-[#FACC15] text-[#090D16]'
-                  : 'bg-[#111827] text-slate-300 border border-slate-800 hover:border-slate-700'
+                  : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
               }`}
             >
               Live Drivers ({approvedDrivers.length})
@@ -307,7 +309,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
               className={`min-h-[44px] px-4 rounded-xl text-sm font-bold whitespace-nowrap shrink-0 flex items-center gap-2 transition-colors cursor-pointer ${
                 activeTab === 'pending'
                   ? 'bg-[#FACC15] text-[#090D16]'
-                  : 'bg-[#111827] text-slate-300 border border-slate-800 hover:border-slate-700'
+                  : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
               }`}
             >
               <span>Pending Approvals</span>
@@ -317,7 +319,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                     ? 'bg-[#090D16] text-[#FACC15]'
                     : pendingDrivers.length > 0
                       ? 'bg-[#FACC15] text-[#090D16]'
-                      : 'bg-slate-800 text-slate-400'
+                      : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
                 }`}
               >
                 {pendingDrivers.length}
@@ -330,7 +332,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
               className={`min-h-[44px] px-4 rounded-xl text-sm font-bold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer ${
                 activeTab === 'add'
                   ? 'bg-[#FACC15] text-[#090D16]'
-                  : 'bg-[#111827] text-slate-300 border border-slate-800 hover:border-slate-700'
+                  : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
               }`}
             >
               <Plus className="w-4 h-4" />
@@ -342,7 +344,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
           {activeTab === 'live' && (
             <div className="space-y-3">
               {approvedDrivers.length === 0 ? (
-                <div className="rounded-2xl bg-[#111827] border border-slate-800 p-8 text-center text-slate-400 text-sm">
+                <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-8 text-center text-slate-600 dark:text-slate-400 text-sm">
                   Abhi koi approved driver live nahi hai. "Add Vehicle" ya "Pending Approvals" se driver jodein.
                 </div>
               ) : (
@@ -353,10 +355,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   return (
                     <div
                       key={driver.id}
-                      className="rounded-2xl bg-[#111827] border border-slate-800 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-4"
+                      className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-xs dark:shadow-none p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-4"
                     >
                       <div className="flex items-center gap-3.5 flex-1 min-w-0">
-                        <div className="w-20 h-16 rounded-xl overflow-hidden bg-[#090D16] shrink-0 border border-slate-800">
+                        <div className="w-20 h-16 rounded-xl overflow-hidden bg-slate-100 dark:bg-[#090D16] shrink-0 border border-slate-200 dark:border-slate-800">
                           <VehicleImage
                             src={driver.photo_url}
                             alt={driver.driver_name}
@@ -365,37 +367,37 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-base font-bold text-white truncate">
+                            <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">
                               {driver.driver_name}
                             </h3>
                             <span className="font-plate text-xs font-bold px-2 py-0.5 rounded bg-[#FACC15] text-[#090D16]">
                               {driver.vehicle_number}
                             </span>
                           </div>
-                          <p className="text-xs text-slate-400 mt-1 truncate">
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">
                             {driver.vehicle_type} · +91 {driver.mobile_number}
                           </p>
-                          <p className="text-xs text-slate-300 mt-0.5 truncate">
+                          <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5 truncate">
                             {driver.stand_area}
                           </p>
                         </div>
                       </div>
 
                       {/* Admin 1-Tap Controls */}
-                      <div className="flex items-center gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-800/80">
+                      <div className="flex items-center gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-slate-800/80">
                         <button
                           type="button"
                           disabled={isBusy}
                           onClick={() => handleToggleAvailability(driver)}
                           className={`min-h-[42px] px-3.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                             driver.is_available
-                              ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/25'
-                              : 'bg-red-500/15 text-red-300 border border-red-500/40 hover:bg-red-500/25'
+                              ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/40 hover:bg-emerald-100 dark:hover:bg-emerald-500/25'
+                              : 'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-300 border border-red-300 dark:border-red-500/40 hover:bg-red-100 dark:hover:bg-red-500/25'
                           }`}
                         >
                           <span
                             className={`h-2 w-2 rounded-full ${
-                              driver.is_available ? 'bg-emerald-400' : 'bg-red-400'
+                              driver.is_available ? 'bg-emerald-500 dark:bg-emerald-400' : 'bg-red-500 dark:bg-red-400'
                             }`}
                           />
                           {driver.is_available ? 'Available' : 'Busy'}
@@ -405,7 +407,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                           type="button"
                           onClick={() => openEditor(driver)}
                           aria-label={`Edit ${driver.driver_name}`}
-                          className="min-h-[42px] min-w-[42px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition-colors cursor-pointer"
+                          className="min-h-[42px] min-w-[42px] rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-colors cursor-pointer"
                         >
                           <Edit3 className="w-4 h-4" />
                         </button>
@@ -423,7 +425,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(null)}
-                              className="min-h-[42px] px-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold cursor-pointer"
+                              className="min-h-[42px] px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold cursor-pointer"
                             >
                               No
                             </button>
@@ -433,7 +435,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                             type="button"
                             onClick={() => setConfirmDeleteId(driver.id)}
                             aria-label={`Delete ${driver.driver_name}`}
-                            className="min-h-[42px] min-w-[42px] rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 flex items-center justify-center transition-colors cursor-pointer"
+                            className="min-h-[42px] min-w-[42px] rounded-xl bg-red-50 hover:bg-red-100 dark:bg-red-500/10 dark:hover:bg-red-500/20 text-red-600 dark:text-red-400 flex items-center justify-center transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -450,12 +452,12 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
           {activeTab === 'pending' && (
             <div className="space-y-3">
               {pendingDrivers.length === 0 ? (
-                <div className="rounded-2xl bg-[#111827] border border-slate-800 p-8 text-center">
-                  <CheckCircle2 className="w-10 h-10 text-emerald-400 mx-auto" />
-                  <p className="mt-3 text-sm font-semibold text-white">
+                <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-8 text-center">
+                  <CheckCircle2 className="w-10 h-10 text-emerald-600 dark:text-emerald-400 mx-auto" />
+                  <p className="mt-3 text-sm font-semibold text-slate-900 dark:text-white">
                     Koi Pending Request Nahi Hai
                   </p>
-                  <p className="mt-1 text-xs text-slate-400">
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                     Naye driver jab "+ Driver Judein" se register karenge toh unki request yahan dikhegi.
                   </p>
                 </div>
@@ -465,9 +467,9 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   return (
                     <div
                       key={driver.id}
-                      className="rounded-2xl bg-[#111827] border border-[#FACC15]/30 p-4 flex flex-col sm:flex-row gap-4"
+                      className="rounded-2xl bg-white dark:bg-[#111827] border border-amber-300 dark:border-[#FACC15]/30 shadow-xs dark:shadow-none p-4 flex flex-col sm:flex-row gap-4"
                     >
-                      <div className="w-full sm:w-40 aspect-[4/3] rounded-xl overflow-hidden bg-[#090D16] shrink-0 border border-slate-800">
+                      <div className="w-full sm:w-40 aspect-[4/3] rounded-xl overflow-hidden bg-slate-100 dark:bg-[#090D16] shrink-0 border border-slate-200 dark:border-slate-800">
                         <VehicleImage
                           src={driver.photo_url}
                           alt={driver.driver_name}
@@ -478,19 +480,25 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                       <div className="flex-1 min-w-0 flex flex-col justify-between">
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-base font-bold text-white">
+                            <h3 className="text-base font-bold text-slate-900 dark:text-white">
                               {driver.driver_name}
                             </h3>
                             <span className="font-plate text-xs font-bold px-2 py-0.5 rounded bg-[#FACC15] text-[#090D16]">
                               {driver.vehicle_number}
                             </span>
-                            <span className="text-xs font-medium text-slate-400">
+                            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
                               · {driver.vehicle_type}
                             </span>
                           </div>
-                          <p className="mt-1.5 text-sm text-slate-200">{driver.stand_area}</p>
-                          <p className="mt-1 text-xs text-slate-400">
-                            Mobile: <span className="font-plate text-slate-200">+91 {driver.mobile_number}</span> · {driver.seating_info}
+                          <p className="mt-1.5 text-sm text-slate-700 dark:text-slate-200">
+                            {driver.stand_area}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                            Mobile:{' '}
+                            <span className="font-plate text-slate-800 dark:text-slate-200">
+                              +91 {driver.mobile_number}
+                            </span>{' '}
+                            · {driver.seating_info}
                           </p>
                         </div>
 
@@ -509,7 +517,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                             type="button"
                             disabled={isBusy}
                             onClick={() => handleDelete(driver.id)}
-                            className="h-11 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/35 text-red-300 text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                            className="h-11 rounded-xl bg-red-50 hover:bg-red-100 dark:bg-red-500/15 dark:hover:bg-red-500/25 border border-red-200 dark:border-red-500/35 text-red-700 dark:text-red-300 text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                             Reject
@@ -527,24 +535,24 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
           {activeTab === 'add' && (
             <form
               onSubmit={handleAddSubmit}
-              className="rounded-2xl bg-[#111827] border border-slate-800 p-5 space-y-4 max-w-2xl"
+              className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-xs dark:shadow-none p-5 space-y-4 max-w-2xl"
             >
               <div>
-                <h3 className="text-base font-bold text-white">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
                   Direct Naya Auto / Toto Add Karein (Auto-Approved)
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   Admin dwara joda gaya driver seedha live directory me dikhega.
                 </p>
               </div>
 
               {addError && (
-                <div className="rounded-xl bg-red-500/15 border border-red-500/35 px-4 py-3 text-sm text-red-200">
+                <div className="rounded-xl bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/35 px-4 py-3 text-sm text-red-700 dark:text-red-200">
                   {addError}
                 </div>
               )}
               {addSuccess && (
-                <div className="rounded-xl bg-emerald-500/15 border border-emerald-500/35 px-4 py-3 text-sm text-emerald-200">
+                <div className="rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-200">
                   {addSuccess}
                 </div>
               )}
@@ -565,7 +573,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                     className={`h-12 rounded-xl text-sm font-bold border transition-colors cursor-pointer ${
                       newType === type
                         ? 'bg-[#FACC15] text-[#090D16] border-[#FACC15]'
-                        : 'bg-[#090D16] text-slate-300 border-slate-800'
+                        : 'bg-slate-50 dark:bg-[#090D16] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
                     }`}
                   >
                     {type}
@@ -575,7 +583,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                     Driver Name *
                   </label>
                   <input
@@ -584,11 +592,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                     placeholder="Driver ka naam"
-                    className="w-full h-12 rounded-xl bg-[#090D16] border border-slate-800 px-4 text-sm text-white focus:outline-none focus:border-[#FACC15]"
+                    className="w-full h-12 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-4 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                     Mobile Number *
                   </label>
                   <input
@@ -599,14 +607,14 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                     value={newMobile}
                     onChange={(e) => setNewMobile(sanitizeMobileNumber(e.target.value))}
                     placeholder="10 digit number"
-                    className="w-full h-12 rounded-xl bg-[#090D16] border border-slate-800 px-4 text-sm font-plate text-white focus:outline-none focus:border-[#FACC15]"
+                    className="w-full h-12 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-4 text-sm font-plate text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                     Vehicle Number *
                   </label>
                   <input
@@ -615,11 +623,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                     value={newPlate}
                     onChange={(e) => setNewPlate(e.target.value.toUpperCase())}
                     placeholder="UP 55 AT 4521"
-                    className="w-full h-12 rounded-xl bg-[#090D16] border border-slate-800 px-4 text-sm font-plate uppercase text-white focus:outline-none focus:border-[#FACC15]"
+                    className="w-full h-12 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-4 text-sm font-plate uppercase text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                     Seating &amp; Service
                   </label>
                   <input
@@ -627,13 +635,13 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                     value={newSeating}
                     onChange={(e) => setNewSeating(e.target.value)}
                     placeholder="4 Seater • Reserve & Local"
-                    className="w-full h-12 rounded-xl bg-[#090D16] border border-slate-800 px-4 text-sm text-white focus:outline-none focus:border-[#FACC15]"
+                    className="w-full h-12 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-4 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                   Primary Stand / Route Area *
                 </label>
                 <input
@@ -642,12 +650,12 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   value={newStand}
                   onChange={(e) => setNewStand(e.target.value)}
                   placeholder="Bus Stand · Station Road & Gaon Route"
-                  className="w-full h-12 rounded-xl bg-[#090D16] border border-slate-800 px-4 text-sm text-white focus:outline-none focus:border-[#FACC15]"
+                  className="w-full h-12 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-4 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
                 />
               </div>
 
-              <div className="flex items-center justify-between rounded-xl bg-[#090D16] border border-slate-800 px-4 py-3">
-                <span className="text-sm font-medium text-slate-200">
+              <div className="flex items-center justify-between rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-4 py-3">
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
                   Initial Live Status
                 </span>
                 <button
@@ -664,10 +672,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                   Vehicle Photo (uploads to vehicle-photos)
                 </label>
-                <label className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-700 bg-[#090D16] hover:border-[#FACC15]/60 p-4 cursor-pointer">
+                <label className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#090D16] hover:border-amber-500 dark:hover:border-[#FACC15]/60 p-4 cursor-pointer">
                   {newPhotoPreview ? (
                     <img
                       src={newPhotoPreview}
@@ -675,8 +683,8 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                       className="w-full max-h-48 object-cover rounded-xl"
                     />
                   ) : (
-                    <div className="flex items-center gap-2 text-sm text-slate-300 py-2">
-                      <Upload className="w-4 h-4 text-[#FACC15]" />
+                    <div className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300 py-2">
+                      <Upload className="w-4 h-4 text-amber-600 dark:text-[#FACC15]" />
                       <span>Upload Vehicle Photo</span>
                     </div>
                   )}
@@ -719,20 +727,22 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
       {/* Edit Driver Sub-Modal */}
       {editingDriver && (
         <div
-          className="fixed inset-0 z-60 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm sm:p-4"
+          className="fixed inset-0 z-60 flex items-end sm:items-center justify-center bg-black/60 dark:bg-black/80 backdrop-blur-sm sm:p-4"
           onClick={() => setEditingDriver(null)}
         >
           <form
             onSubmit={handleSaveEdit}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#111827] border border-slate-800 p-5 space-y-4"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-5 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-white">Edit Driver Details</h3>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Edit Driver Details
+              </h3>
               <button
                 type="button"
                 onClick={() => setEditingDriver(null)}
-                className="min-h-[40px] min-w-[40px] rounded-xl text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
+                className="min-h-[40px] min-w-[40px] rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center justify-center cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -747,7 +757,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   className={`h-11 rounded-xl text-xs font-bold border cursor-pointer ${
                     editingDriver.vehicle_type === type
                       ? 'bg-[#FACC15] text-[#090D16] border-[#FACC15]'
-                      : 'bg-[#090D16] text-slate-300 border-slate-800'
+                      : 'bg-slate-50 dark:bg-[#090D16] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
                   }`}
                 >
                   {type}
@@ -756,7 +766,9 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">Driver Name</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Driver Name
+              </label>
               <input
                 type="text"
                 required
@@ -764,13 +776,15 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 onChange={(e) =>
                   setEditingDriver({ ...editingDriver, driver_name: e.target.value })
                 }
-                className="w-full h-11 rounded-xl bg-[#090D16] border border-slate-800 px-3.5 text-sm text-white focus:outline-none focus:border-[#FACC15]"
+                className="w-full h-11 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-3.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Mobile</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Mobile
+                </label>
                 <input
                   type="tel"
                   required
@@ -782,11 +796,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                       mobile_number: sanitizeMobileNumber(e.target.value),
                     })
                   }
-                  className="w-full h-11 rounded-xl bg-[#090D16] border border-slate-800 px-3.5 text-sm font-plate text-white focus:outline-none focus:border-[#FACC15]"
+                  className="w-full h-11 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-3.5 text-sm font-plate text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Vehicle No.
                 </label>
                 <input
@@ -799,13 +813,13 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                       vehicle_number: e.target.value.toUpperCase(),
                     })
                   }
-                  className="w-full h-11 rounded-xl bg-[#090D16] border border-slate-800 px-3.5 text-sm font-plate uppercase text-white focus:outline-none focus:border-[#FACC15]"
+                  className="w-full h-11 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-3.5 text-sm font-plate uppercase text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Stand / Route Area
               </label>
               <input
@@ -815,12 +829,12 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 onChange={(e) =>
                   setEditingDriver({ ...editingDriver, stand_area: e.target.value })
                 }
-                className="w-full h-11 rounded-xl bg-[#090D16] border border-slate-800 px-3.5 text-sm text-white focus:outline-none focus:border-[#FACC15]"
+                className="w-full h-11 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-3.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Seating / Booking Info
               </label>
               <input
@@ -829,15 +843,15 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 onChange={(e) =>
                   setEditingDriver({ ...editingDriver, seating_info: e.target.value })
                 }
-                className="w-full h-11 rounded-xl bg-[#090D16] border border-slate-800 px-3.5 text-sm text-white focus:outline-none focus:border-[#FACC15]"
+                className="w-full h-11 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-3.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Update Vehicle Photo
               </label>
-              <label className="flex items-center gap-3 rounded-xl border border-slate-800 bg-[#090D16] p-2.5 cursor-pointer hover:border-[#FACC15]/50">
+              <label className="flex items-center gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#090D16] p-2.5 cursor-pointer hover:border-amber-500 dark:hover:border-[#FACC15]/50">
                 <div className="w-16 h-12 rounded-lg overflow-hidden shrink-0">
                   <VehicleImage
                     src={editPhotoPreview}
@@ -845,7 +859,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                     vehicleType={editingDriver.vehicle_type}
                   />
                 </div>
-                <span className="text-xs font-semibold text-[#FACC15]">
+                <span className="text-xs font-semibold text-amber-700 dark:text-[#FACC15]">
                   Nayi Photo Upload Karein
                 </span>
                 <input
@@ -866,7 +880,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
               <button
                 type="button"
                 onClick={() => setEditingDriver(null)}
-                className="h-12 rounded-xl bg-slate-800 text-slate-200 font-bold text-sm cursor-pointer"
+                className="h-12 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-sm cursor-pointer"
               >
                 Cancel
               </button>

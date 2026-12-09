@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
+import { Moon, Plus, RefreshCw, Search, ShieldCheck, Sun, X } from 'lucide-react';
 import { AdminDashboardModal } from './components/AdminDashboardModal';
 import { AdminLoginModal } from './components/AdminLoginModal';
 import { AutoLogo } from './components/AutoLogo';
@@ -8,6 +8,7 @@ import { DriverRegistrationModal } from './components/DriverRegistrationModal';
 import { InstallBanner } from './components/InstallBanner';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
+import { useTheme } from './hooks/useTheme';
 import { fetchAllDrivers } from './services/driverService';
 import type { Driver, FilterOption } from './types/driver';
 
@@ -19,6 +20,7 @@ const FILTER_OPTIONS: { id: FilterOption; label: string }[] = [
 ];
 
 export default function App() {
+  const { isDark, toggleTheme } = useTheme();
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -119,9 +121,9 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#090D16] text-slate-100">
+    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-[#090D16] text-slate-900 dark:text-slate-100 transition-colors duration-200">
       {/* Sticky Top Header */}
-      <header className="sticky top-0 z-30 bg-[#090D16]/95 backdrop-blur-md border-b border-slate-800/80">
+      <header className="sticky top-0 z-30 bg-white/95 dark:bg-[#090D16]/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800/80 transition-colors">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
           {/* Brand Area (4-tap within 2s unlocks Admin Login) */}
           <button
@@ -131,31 +133,43 @@ export default function App() {
           >
             <AutoLogo className="w-10 h-10 shrink-0" />
             <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-white leading-tight truncate">
+              <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight truncate">
                 Local Auto Ride
               </h1>
-              <p className="text-[11px] sm:text-xs font-medium text-[#FACC15] leading-tight truncate mt-0.5">
+              <p className="text-[11px] sm:text-xs font-semibold text-amber-700 dark:text-[#FACC15] leading-tight truncate mt-0.5">
                 Apne Area Ka Auto &amp; Toto Turant Bulayein
               </p>
             </div>
           </button>
 
-          {/* Right Action (Desktop quick register + refresh) */}
+          {/* Right Actions: Theme Toggle + Refresh + Desktop Register */}
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              title={isDark ? 'Light Mode' : 'Dark Mode'}
+              className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#111827] dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 hover:text-slate-950 dark:text-slate-300 dark:hover:text-[#FACC15] flex items-center justify-center transition-colors cursor-pointer"
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+
             <button
               type="button"
               onClick={() => loadDrivers(true)}
               aria-label="Refresh driver list"
               title="Refresh list"
-              className="min-h-[40px] min-w-[40px] rounded-xl bg-[#111827] hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#111827] dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
             >
-              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-[#FACC15]' : ''}`} />
+              <RefreshCw
+                className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-amber-600 dark:text-[#FACC15]' : ''}`}
+              />
             </button>
 
             <button
               type="button"
               onClick={() => setIsRegisterOpen(true)}
-              className="hidden sm:inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.98] text-[#090D16] text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.98] text-[#090D16] text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer shadow-sm"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />
               Driver Judein
@@ -173,21 +187,21 @@ export default function App() {
         <section aria-label="Search and filter vehicles" className="space-y-3.5">
           {/* Smart Real-Time Search Bar */}
           <div className="relative flex items-center">
-            <Search className="w-5 h-5 text-slate-400 absolute left-4 pointer-events-none" />
+            <Search className="w-5 h-5 text-slate-400 dark:text-slate-400 absolute left-4 pointer-events-none" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Stand, Gaon, Route ya Driver ka naam khojein..."
               aria-label="Search by Stand, Village, Route, or Driver Name"
-              className="w-full h-13 rounded-2xl bg-[#111827] border border-slate-800 pl-12 pr-12 text-sm sm:text-base text-white placeholder:text-slate-400 focus:outline-none focus:border-[#FACC15] transition-colors"
+              className="w-full h-13 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-xs dark:shadow-none pl-12 pr-12 text-sm sm:text-base text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15] transition-colors"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Clear search"
-                className="absolute right-2 min-h-[40px] min-w-[40px] rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+                className="absolute right-2 min-h-[40px] min-w-[40px] rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -214,13 +228,15 @@ export default function App() {
                   className={`min-h-[42px] px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                     isActive
                       ? 'bg-[#FACC15] text-[#090D16] shadow-sm'
-                      : 'bg-[#111827] text-slate-300 border border-slate-800 hover:border-slate-700 hover:text-white'
+                      : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   <span>{option.label}</span>
                   <span
                     className={`text-xs tabular-nums ${
-                      isActive ? 'text-[#090D16]/75' : 'text-slate-500'
+                      isActive
+                        ? 'text-[#090D16]/75'
+                        : 'text-slate-400 dark:text-slate-500'
                     }`}
                   >
                     {count}
@@ -232,13 +248,13 @@ export default function App() {
         </section>
 
         {/* Quiet Metadata Summary Line */}
-        <div className="mt-5 mb-4 flex items-center justify-between gap-2 text-xs sm:text-sm text-slate-400">
+        <div className="mt-5 mb-4 flex items-center justify-between gap-2 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-semibold text-slate-200 tabular-nums">
+            <span className="font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
               {filteredDrivers.length} {filteredDrivers.length === 1 ? 'Vehicle' : 'Vehicles'}
             </span>
             <span aria-hidden="true">·</span>
-            <span className="text-emerald-400 font-medium tabular-nums">
+            <span className="text-emerald-700 dark:text-emerald-400 font-semibold tabular-nums">
               {counts.available} Available Now
             </span>
           </div>
@@ -246,7 +262,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleResetFilters}
-              className="text-xs font-semibold text-[#FACC15] hover:underline whitespace-nowrap cursor-pointer"
+              className="text-xs font-semibold text-amber-700 dark:text-[#FACC15] hover:underline whitespace-nowrap cursor-pointer"
             >
               Reset Filter
             </button>
@@ -259,28 +275,30 @@ export default function App() {
             {[1, 2, 3, 4, 5, 6].map((idx) => (
               <div
                 key={idx}
-                className="rounded-2xl bg-[#111827] border border-slate-800 overflow-hidden animate-pulse"
+                className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 overflow-hidden animate-pulse"
               >
-                <div className="aspect-[4/3] bg-slate-800/70" />
+                <div className="aspect-[4/3] bg-slate-200/80 dark:bg-slate-800/70" />
                 <div className="p-4 space-y-3">
-                  <div className="h-5 w-2/3 rounded bg-slate-800" />
-                  <div className="h-4 w-full rounded bg-slate-800/80" />
-                  <div className="h-3.5 w-1/2 rounded bg-slate-800/70" />
+                  <div className="h-5 w-2/3 rounded bg-slate-200 dark:bg-slate-800" />
+                  <div className="h-4 w-full rounded bg-slate-200/80 dark:bg-slate-800/80" />
+                  <div className="h-3.5 w-1/2 rounded bg-slate-200/70 dark:bg-slate-800/70" />
                   <div className="pt-3 grid grid-cols-2 gap-2.5">
-                    <div className="h-12 rounded-xl bg-slate-800" />
-                    <div className="h-12 rounded-xl bg-slate-800" />
+                    <div className="h-12 rounded-xl bg-slate-200 dark:bg-slate-800" />
+                    <div className="h-12 rounded-xl bg-slate-200 dark:bg-slate-800" />
                   </div>
                 </div>
               </div>
             ))}
           </div>
         ) : filteredDrivers.length === 0 ? (
-          <div className="rounded-3xl bg-[#111827] border border-slate-800 p-8 sm:p-12 text-center max-w-lg mx-auto mt-6">
-            <div className="mx-auto w-14 h-14 rounded-2xl bg-[#FACC15]/10 border border-[#FACC15]/25 flex items-center justify-center">
-              <Search className="w-6 h-6 text-[#FACC15]" />
+          <div className="rounded-3xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-sm dark:shadow-none p-8 sm:p-12 text-center max-w-lg mx-auto mt-6">
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-amber-100 dark:bg-[#FACC15]/10 border border-amber-300/70 dark:border-[#FACC15]/25 flex items-center justify-center">
+              <Search className="w-6 h-6 text-amber-700 dark:text-[#FACC15]" />
             </div>
-            <h2 className="mt-4 text-lg font-bold text-white">Koi Auto ya Toto Nahi Mila</h2>
-            <p className="mt-1.5 text-sm text-slate-400">
+            <h2 className="mt-4 text-lg font-bold text-slate-900 dark:text-white">
+              Koi Auto ya Toto Nahi Mila
+            </h2>
+            <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
               Is search ya filter ke liye abhi koi driver nahi dikh raha. Dusra stand naam try karein
               ya sabhi vehicles dekhein.
             </p>
@@ -305,17 +323,21 @@ export default function App() {
       </main>
 
       {/* Clean Footer & Google Play Store Ready Privacy Policy */}
-      <footer className="mt-auto border-t border-slate-800/80 bg-[#0B101C]">
+      <footer className="mt-auto border-t border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#0B101C] transition-colors">
         <div className="max-w-6xl mx-auto px-4 py-8 pb-24 sm:pb-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-white">Local Auto Ride</span>
-              <span aria-hidden="true" className="text-slate-600">
+              <span className="text-sm font-bold text-slate-900 dark:text-white">
+                Local Auto Ride
+              </span>
+              <span aria-hidden="true" className="text-slate-400 dark:text-slate-600">
                 ·
               </span>
-              <span className="text-xs text-slate-400">Direct Call &amp; WhatsApp Directory</span>
+              <span className="text-xs text-slate-600 dark:text-slate-400">
+                Direct Call &amp; WhatsApp Directory
+              </span>
             </div>
-            <p className="text-xs text-slate-500 max-w-md">
+            <p className="text-xs text-slate-500 dark:text-slate-500 max-w-md">
               Apne shahar aur gaon ke verified E-Rickshaw (Toto) aur Auto Rickshaw drivers se
               seedha sampark karein — bina kisi extra commission ke.
             </p>
@@ -325,16 +347,16 @@ export default function App() {
             <button
               type="button"
               onClick={() => setIsRegisterOpen(true)}
-              className="text-slate-300 hover:text-[#FACC15] transition-colors cursor-pointer whitespace-nowrap"
+              className="text-slate-700 hover:text-amber-700 dark:text-slate-300 dark:hover:text-[#FACC15] transition-colors cursor-pointer whitespace-nowrap"
             >
               + Apna Auto / Toto Jodein
             </button>
             <button
               type="button"
               onClick={() => setIsPrivacyOpen(true)}
-              className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 text-slate-700 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white transition-colors cursor-pointer whitespace-nowrap"
             >
-              <ShieldCheck className="w-4 h-4 text-emerald-400" />
+              <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               Privacy Policy
             </button>
           </div>
@@ -345,7 +367,7 @@ export default function App() {
       <button
         type="button"
         onClick={() => setIsRegisterOpen(true)}
-        className="fixed bottom-5 right-4 sm:right-6 z-30 h-13 px-5 rounded-2xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.97] text-[#090D16] font-extrabold text-sm flex items-center gap-2 shadow-xl shadow-black/60 border border-yellow-200/60 transition-all cursor-pointer whitespace-nowrap"
+        className="fixed bottom-5 right-4 sm:right-6 z-30 h-13 px-5 rounded-2xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.97] text-[#090D16] font-extrabold text-sm flex items-center gap-2 shadow-xl shadow-slate-900/20 dark:shadow-black/60 border border-yellow-400/70 dark:border-yellow-200/60 transition-all cursor-pointer whitespace-nowrap"
       >
         <Plus className="w-5 h-5 stroke-[2.5]" />
         <span>Driver Judein</span>

@@ -40,28 +40,30 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 dark:bg-black/80 backdrop-blur-sm p-4"
       onClick={handleClose}
     >
       <div
-        className="w-full max-w-sm rounded-3xl bg-[#111827] border border-slate-800 p-6 shadow-2xl"
+        className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-[#FACC15]/15 border border-[#FACC15]/30 flex items-center justify-center">
-              <Shield className="w-5 h-5 text-[#FACC15]" />
+            <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-[#FACC15]/15 border border-amber-300/70 dark:border-[#FACC15]/30 flex items-center justify-center">
+              <Shield className="w-5 h-5 text-amber-700 dark:text-[#FACC15]" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-white">Admin Access</h2>
-              <p className="text-xs text-slate-400">Local Auto Ride Control Panel</p>
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">Admin Access</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Local Auto Ride Control Panel
+              </p>
             </div>
           </div>
           <button
             type="button"
             onClick={handleClose}
             aria-label="Close admin login"
-            className="min-h-[40px] min-w-[40px] rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+            className="min-h-[40px] min-w-[40px] rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -71,18 +73,21 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
           {error && (
             <div
               role="alert"
-              className="rounded-xl bg-red-500/15 border border-red-500/35 px-3.5 py-2.5 text-xs text-red-200"
+              className="rounded-xl bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/35 px-3.5 py-2.5 text-xs text-red-700 dark:text-red-200"
             >
               {error}
             </div>
           )}
 
           <div>
-            <label htmlFor="admin-password" className="block text-xs font-semibold text-slate-300 mb-1.5">
+            <label
+              htmlFor="admin-password"
+              className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+            >
               Admin Password
             </label>
             <div className="relative flex items-center">
-              <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 pointer-events-none" />
+              <Lock className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 pointer-events-none" />
               <input
                 id="admin-password"
                 type={showPassword ? 'text' : 'password'}
@@ -94,13 +99,13 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                   if (error) setError('');
                 }}
                 placeholder="Password enter karein"
-                className="w-full h-12 rounded-xl bg-[#090D16] border border-slate-800 pl-10 pr-12 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-[#FACC15]"
+                className="w-full h-12 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 pl-10 pr-12 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-1.5 min-h-[38px] min-w-[38px] rounded-lg text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
+                className="absolute right-1.5 min-h-[38px] min-w-[38px] rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center justify-center cursor-pointer"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>

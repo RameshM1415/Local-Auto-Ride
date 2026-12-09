@@ -54,7 +54,7 @@ export const VehicleFallbackIllustration: React.FC<{ vehicleType: VehicleType }>
   const isToto = vehicleType === 'E-Rickshaw (Toto)';
 
   return (
-    <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#131B2E] via-[#0F172A] to-[#090D16] p-6 select-none">
+    <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-100 via-slate-50 to-slate-200/80 dark:from-[#131B2E] dark:via-[#0F172A] dark:to-[#090D16] p-6 select-none">
       <svg
         viewBox="0 0 240 140"
         fill="none"
@@ -63,7 +63,7 @@ export const VehicleFallbackIllustration: React.FC<{ vehicleType: VehicleType }>
         aria-hidden="true"
       >
         {/* Ground shadow */}
-        <ellipse cx="120" cy="122" rx="84" ry="8" fill="#020617" fillOpacity="0.65" />
+        <ellipse cx="120" cy="122" rx="84" ry="8" fill="#020617" fillOpacity="0.28" />
         {isToto ? (
           <>
             {/* E-Rickshaw (Toto) Side Profile */}
@@ -109,7 +109,7 @@ export const VehicleFallbackIllustration: React.FC<{ vehicleType: VehicleType }>
           </>
         )}
       </svg>
-      <span className="mt-2 text-xs font-medium text-slate-400">
+      <span className="mt-2 text-xs font-medium text-slate-600 dark:text-slate-400">
         {isToto ? 'E-Rickshaw (Toto) Photo' : 'Auto Rickshaw Photo'}
       </span>
     </div>

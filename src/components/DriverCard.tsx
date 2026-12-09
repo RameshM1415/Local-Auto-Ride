@@ -13,9 +13,9 @@ export const DriverCard: React.FC<DriverCardProps> = ({ driver }) => {
   const isToto = driver.vehicle_type === 'E-Rickshaw (Toto)';
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-2xl bg-[#111827] border border-slate-800/90 hover:border-slate-700 transition-colors">
+    <article className="group flex flex-col overflow-hidden rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800/90 hover:border-slate-300 dark:hover:border-slate-700 shadow-sm dark:shadow-none transition-colors">
       {/* Large, clear 4:3 vehicle photograph */}
-      <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#0D1322]">
+      <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-100 dark:bg-[#0D1322]">
         <VehicleImage
           src={driver.photo_url}
           alt={`${driver.driver_name} - ${driver.vehicle_type} (${driver.vehicle_number})`}
@@ -73,11 +73,11 @@ export const DriverCard: React.FC<DriverCardProps> = ({ driver }) => {
       {/* Driver Details */}
       <div className="flex flex-1 flex-col p-4">
         <div className="flex items-start justify-between gap-2">
-          <h2 className="text-lg font-bold text-white leading-snug tracking-tight">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white leading-snug tracking-tight">
             {driver.driver_name}
           </h2>
           <span
-            className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400 shrink-0 mt-0.5"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5"
             title="Verified Local Driver"
           >
             <ShieldCheck className="w-4 h-4" />
@@ -86,19 +86,19 @@ export const DriverCard: React.FC<DriverCardProps> = ({ driver }) => {
         </div>
 
         <div className="mt-2.5 space-y-2 text-sm">
-          <div className="flex items-start gap-2 text-slate-200">
-            <MapPin className="w-4 h-4 text-[#FACC15] shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2 text-slate-700 dark:text-slate-200">
+            <MapPin className="w-4 h-4 text-amber-600 dark:text-[#FACC15] shrink-0 mt-0.5" />
             <span className="leading-snug">{driver.stand_area}</span>
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-slate-400">
-            <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <Users className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
             <span>{driver.seating_info}</span>
           </div>
         </div>
 
         {/* Prominent Full-Width Side-by-Side Action Buttons */}
-        <div className="mt-4 pt-3.5 border-t border-slate-800/80 grid grid-cols-2 gap-2.5">
+        <div className="mt-4 pt-3.5 border-t border-slate-100 dark:border-slate-800/80 grid grid-cols-2 gap-2.5">
           <a
             href={buildCallUrl(driver.mobile_number)}
             className="h-12 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-[#090D16] font-bold text-sm flex items-center justify-center gap-2 transition-all whitespace-nowrap shadow-sm"
@@ -111,9 +111,9 @@ export const DriverCard: React.FC<DriverCardProps> = ({ driver }) => {
             href={buildWhatsAppUrl(driver.mobile_number)}
             target="_blank"
             rel="noopener noreferrer"
-            className="h-12 rounded-xl bg-[#064E3B] hover:bg-[#065F46] active:scale-[0.98] text-emerald-50 border border-emerald-500/35 font-semibold text-sm flex items-center justify-center gap-2 transition-all whitespace-nowrap"
+            className="h-12 rounded-xl bg-[#065F46] hover:bg-[#047857] dark:bg-[#064E3B] dark:hover:bg-[#065F46] active:scale-[0.98] text-white dark:text-emerald-50 border border-emerald-700/20 dark:border-emerald-500/35 font-semibold text-sm flex items-center justify-center gap-2 transition-all whitespace-nowrap"
           >
-            <WhatsAppIcon className="w-4 h-4 text-emerald-300 shrink-0" />
+            <WhatsAppIcon className="w-4 h-4 text-emerald-200 dark:text-emerald-300 shrink-0" />
             WhatsApp
           </a>
         </div>
