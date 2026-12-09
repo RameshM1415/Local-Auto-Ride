@@ -92,11 +92,11 @@ export default function App() {
   }, [loadDrivers]);
 
   useEffect(() => {
-    if (activeFilter === 'all' && !locationRequestedRef.current) {
+    if (!locationRequestedRef.current) {
       locationRequestedRef.current = true;
       requestUserLocation();
     }
-  }, [activeFilter, requestUserLocation]);
+  }, [requestUserLocation]);
 
   const handleSecretHeaderTap = () => {
     const now = Date.now();
@@ -119,7 +119,35 @@ export default function App() {
     [drivers],
   );
 
-  // Background 2 km Haversine filter strictly for the "All Vehicles" tab with graceful fallback
+  // Background nearest-chauraha sorting for ALL approved drivers (no 2 km cutoff)
+  // Static saved stand coordinates are used silently in the background; never shown on cards.
+  const nearestSortedDrivers = useMemo(() => {
+    if (!userCoords) {
+      return approvedDrivers;
+    }
+
+    return approvedDrivers
+      .map((driver) => ({
+        driver,
+        distance: hasValidCoordinates(driver.latitude, driver.longitude)
+          ? calculateDistanceKm(
+              userCoords.latitude,
+              userCoords.longitude,
+              driver.latitude!,
+              driver.longitude!,
+            )
+          : Number.POSITIVE_INFINITY,
+      }))
+      .sort((a, b) => {
+        if (a.distance !== b.distance) {
+          return a.distance - b.distance;
+        }
+        return Number(b.driver.is_available) - Number(a.driver.is_available);
+      })
+      .map((item) => item.driver);
+  }, [approvedDrivers, userCoords]);
+
+  // Background 2 km Haversine filter strictly for the "All Vehicles" tab (nearest chauraha first)
   const allVehiclesDrivers = useMemo(() => {
     if (!userCoords) {
       return approvedDrivers;
@@ -129,7 +157,7 @@ export default function App() {
       hasValidCoordinates(d.latitude, d.longitude),
     );
 
-    // If no drivers have saved coordinates yet, fall back gracefully to all approved drivers
+    // Graceful fallback if no drivers have saved stand coordinates yet
     if (withCoords.length === 0) {
       return approvedDrivers;
     }
@@ -146,8 +174,10 @@ export default function App() {
       }))
       .filter((item) => item.distance <= NEARBY_RADIUS_KM)
       .sort((a, b) => {
-        const availDiff = Number(b.driver.is_available) - Number(a.driver.is_available);
-        return availDiff !== 0 ? availDiff : a.distance - b.distance;
+        if (a.distance !== b.distance) {
+          return a.distance - b.distance;
+        }
+        return Number(b.driver.is_available) - Number(a.driver.is_available);
       })
       .map((item) => item.driver);
 
@@ -165,17 +195,17 @@ export default function App() {
   const counts = useMemo(
     () => ({
       all: allVehiclesDrivers.length,
-      'E-Rickshaw (Toto)': approvedDrivers.filter((d) => d.vehicle_type === 'E-Rickshaw (Toto)')
+      'E-Rickshaw (Toto)': nearestSortedDrivers.filter((d) => d.vehicle_type === 'E-Rickshaw (Toto)')
         .length,
-      'Auto Rickshaw': approvedDrivers.filter((d) => d.vehicle_type === 'Auto Rickshaw').length,
-      available: approvedDrivers.filter((d) => d.is_available).length,
+      'Auto Rickshaw': nearestSortedDrivers.filter((d) => d.vehicle_type === 'Auto Rickshaw').length,
+      available: nearestSortedDrivers.filter((d) => d.is_available).length,
     }),
-    [allVehiclesDrivers, approvedDrivers],
+    [allVehiclesDrivers, nearestSortedDrivers],
   );
 
   const filteredDrivers = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    const baseList = activeFilter === 'all' ? allVehiclesDrivers : approvedDrivers;
+    const baseList = activeFilter === 'all' ? allVehiclesDrivers : nearestSortedDrivers;
 
     return baseList.filter((driver) => {
       if (activeFilter === 'available' && !driver.is_available) return false;
@@ -200,7 +230,7 @@ export default function App() {
 
       return haystack.includes(query);
     });
-  }, [allVehiclesDrivers, approvedDrivers, activeFilter, searchQuery]);
+  }, [allVehiclesDrivers, nearestSortedDrivers, activeFilter, searchQuery]);
 
   const handleResetFilters = () => {
     setSearchQuery('');
