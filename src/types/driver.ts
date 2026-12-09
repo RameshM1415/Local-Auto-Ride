@@ -1,0 +1,28 @@
+export type VehicleType = 'E-Rickshaw (Toto)' | 'Auto Rickshaw';
+
+export type FilterOption = 'all' | 'E-Rickshaw (Toto)' | 'Auto Rickshaw' | 'available';
+
+export interface Driver {
+  id: string;
+  driver_name: string;
+  mobile_number: string;
+  vehicle_type: VehicleType;
+  vehicle_number: string;
+  stand_area: string;
+  seating_info: string;
+  photo_url: string;
+  is_available: boolean;
+  is_approved: boolean;
+  created_at: string;
+}
+
+export interface DriverFormInput {
+  driver_name: string;
+  mobile_number: string;
+  vehicle_type: VehicleType;
+  vehicle_number: string;
+  stand_area: string;
+  seating_info: string;
+  photo_url?: string;
+  is_available?: boolean;
+}
