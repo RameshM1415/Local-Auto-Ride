@@ -25,6 +25,7 @@ import { AutoLogo } from './components/AutoLogo';
 import { CustomerActiveRideModal } from './components/CustomerActiveRideModal';
 import { CustomerOtpModal } from './components/CustomerOtpModal';
 import { DriverCard } from './components/DriverCard';
+import { DriverJoiningModal } from './components/DriverJoiningModal';
 import { DriverRideOtpModal } from './components/DriverRideOtpModal';
 import { IncomingRideCallOverlay } from './components/IncomingRideCallOverlay';
 import { InstallBanner } from './components/InstallBanner';
@@ -33,6 +34,7 @@ import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
 import { RideHistoryModal } from './components/RideHistoryModal';
 import { SettingsModal } from './components/SettingsModal';
 import { SupportCareModal } from './components/SupportCareModal';
+import { VerificationPortalModal } from './components/VerificationPortalModal';
 import { useTheme } from './hooks/useTheme';
 import { buildCallUrl, clearLocalAppCache, fetchAllDrivers, updateDriver } from './services/driverService';
 import {
@@ -171,6 +173,9 @@ export default function App() {
   const [isRideHistoryOpen, setIsRideHistoryOpen] = useState(false);
   const [rideHistoryList, setRideHistoryList] = useState<RideBooking[]>([]);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isDriverJoiningOpen, setIsDriverJoiningOpen] = useState(false);
+  const [isVerificationPortalOpen, setIsVerificationPortalOpen] = useState(false);
+  const [prefillDriverLoginPhone, setPrefillDriverLoginPhone] = useState('');
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [isAdminLoginOpen, setIsAdminLoginOpen] = useState(false);
   const [isAdminDashboardOpen, setIsAdminDashboardOpen] = useState(false);
@@ -1385,6 +1390,8 @@ export default function App() {
                 ? `Pickup OTP #${activeCustomerBooking.ride_pin} · Waiting for driver`
                 : 'Apni live ride status aur driver location dekhein'
         }
+        initialDriverLoginPhone={prefillDriverLoginPhone}
+        onConsumePrefillPhone={() => setPrefillDriverLoginPhone('')}
         onClose={() => setIsSettingsOpen(false)}
         onOpenActiveRide={() => {
           setIsSettingsOpen(false);
@@ -1393,6 +1400,14 @@ export default function App() {
           } else {
             setIsCustomerActiveRideOpen(true);
           }
+        }}
+        onOpenDriverJoining={() => {
+          setIsSettingsOpen(false);
+          setIsDriverJoiningOpen(true);
+        }}
+        onOpenVerificationPortal={() => {
+          setIsSettingsOpen(false);
+          setIsVerificationPortalOpen(true);
         }}
         onDriverLogin={handleDriverLogin}
         onDriverLogout={handleDriverLogout}
@@ -1410,6 +1425,30 @@ export default function App() {
         onOpenFullPrivacy={() => {
           setIsSettingsOpen(false);
           setIsPrivacyOpen(true);
+        }}
+      />
+
+      {/* New Driver Joining / Job Registration Modal */}
+      <DriverJoiningModal
+        isOpen={isDriverJoiningOpen}
+        onClose={() => setIsDriverJoiningOpen(false)}
+        onGoToDriverLogin={(phone) => {
+          setIsDriverJoiningOpen(false);
+          setPrefillDriverLoginPhone(phone || '');
+          setIsSettingsOpen(true);
+        }}
+      />
+
+      {/* Concealed Owner Admin & Field Verification Agent Portal (5-tap on App Version v1.0.0) */}
+      <VerificationPortalModal
+        isOpen={isVerificationPortalOpen}
+        onClose={() => setIsVerificationPortalOpen(false)}
+        onDriverApproved={(driver) => {
+          setDrivers((prev) =>
+            prev.some((d) => d.id === driver.id)
+              ? prev.map((d) => (d.id === driver.id ? driver : d))
+              : [driver, ...prev],
+          );
         }}
       />
 

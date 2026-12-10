@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -29,6 +29,7 @@ import {
   ShieldCheck,
   Trash2,
   User,
+  UserPlus,
   X,
 } from 'lucide-react';
 import {
@@ -55,8 +56,12 @@ interface SettingsModalProps {
   loggedInDriverId: string | null;
   hasActiveRide: boolean;
   activeRideSubtitle: string;
+  initialDriverLoginPhone?: string;
+  onConsumePrefillPhone?: () => void;
   onClose: () => void;
   onOpenActiveRide: () => void;
+  onOpenDriverJoining: () => void;
+  onOpenVerificationPortal: () => void;
   onDriverLogin: (driver: Driver) => void;
   onDriverLogout: () => void;
   onDriverUpdated: (updated: Driver) => void;
@@ -70,8 +75,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   loggedInDriverId,
   hasActiveRide,
   activeRideSubtitle,
+  initialDriverLoginPhone,
+  onConsumePrefillPhone,
   onClose,
   onOpenActiveRide,
+  onOpenDriverJoining,
+  onOpenVerificationPortal,
   onDriverLogin,
   onDriverLogout,
   onDriverUpdated,
@@ -131,15 +140,41 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setPhotoSuccess('');
   };
 
-  // Always open on the clean General Settings screen while keeping persistent driver session intact
+  // Concealed 5-tap trigger on "App Version v1.0.0" to unlock Owner Admin & Agent Verification Portal
+  const versionTapsRef = useRef<number[]>([]);
+
+  const handleSecretVersionTap = () => {
+    const now = Date.now();
+    const recent = versionTapsRef.current.filter((ts) => now - ts <= 3000);
+    recent.push(now);
+    versionTapsRef.current = recent;
+
+    if (recent.length >= 5) {
+      versionTapsRef.current = [];
+      onOpenVerificationPortal();
+    }
+  };
+
+  // Always open on the clean General Settings screen (or jump to Driver Login if prefilled after approval)
+  const wasOpenRef = useRef(false);
   useEffect(() => {
-    if (isOpen) {
-      setView('general');
+    if (isOpen && !wasOpenRef.current) {
       setCacheMessage('');
       setShareMessage('');
       resetTransientForms();
+      versionTapsRef.current = [];
+
+      const prefill = sanitizeMobileNumber(initialDriverLoginPhone || '');
+      if (prefill && !activeDriver) {
+        setLoginPhone(prefill);
+        setView('driver-login-phone');
+        onConsumePrefillPhone?.();
+      } else {
+        setView('general');
+      }
     }
-  }, [isOpen]);
+    wasOpenRef.current = isOpen;
+  }, [isOpen, initialDriverLoginPhone, activeDriver, onConsumePrefillPhone]);
 
   // Sync editor fields when active driver updates
   useEffect(() => {
@@ -551,8 +586,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 {/* Grouped Mobile Settings Card */}
                 <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-xs dark:shadow-none divide-y divide-slate-200 dark:divide-slate-800 overflow-hidden">
-                  {/* Row 1: App Version */}
-                  <div className="px-4 py-4 flex items-center justify-between gap-3">
+                  {/* Row 1: App Version (5-tap concealed Owner/Agent Verification Portal trigger) */}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={handleSecretVersionTap}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleSecretVersionTap();
+                      }
+                    }}
+                    className="px-4 py-4 flex items-center justify-between gap-3 select-none cursor-pointer"
+                  >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
                         <Info className="w-4 h-4" />
@@ -744,8 +790,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
-              {/* Bottom Button: Driver Login / Driver Dashboard */}
-              <div className="pt-2">
+              {/* Bottom Buttons: Driver Login / Dashboard + New Driver Joining */}
+              <div className="pt-2 space-y-3">
                 <button
                   type="button"
                   onClick={handleOpenDriverPortal}
@@ -753,6 +799,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 >
                   <LogIn className="w-4 h-4 stroke-[2.4]" />
                   <span>{activeDriver ? `Driver Dashboard (${activeDriver.driver_name})` : 'Driver Login'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onOpenDriverJoining}
+                  className="w-full h-13 rounded-2xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 active:scale-[0.99] text-white dark:text-[#090D16] font-extrabold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm border border-slate-800 dark:border-slate-200"
+                >
+                  <UserPlus className="w-4 h-4 stroke-[2.4]" />
+                  <span>New Driver Joining / Apply Karein</span>
                 </button>
               </div>
             </div>

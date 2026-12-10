@@ -22,6 +22,8 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
 export const VEHICLE_PHOTOS_BUCKET = 'vehicle-photos';
 export const DRIVERS_TABLE = 'drivers';
 export const RIDE_BOOKINGS_TABLE = 'ride_bookings';
+export const DRIVER_APPLICATIONS_TABLE = 'driver_applications';
+export const VERIFICATION_AGENTS_TABLE = 'verification_agents';
 
 export const SUPABASE_SETUP_SQL = `-- Run in Supabase SQL Editor to create the drivers & ride_bookings tables and storage bucket:
 create table if not exists public.drivers (
@@ -99,4 +101,49 @@ create policy "Public read vehicle photos" on storage.objects
 for select using (bucket_id = 'vehicle-photos');
 
 create policy "Public upload vehicle photos" on storage.objects
-for insert with check (bucket_id = 'vehicle-photos');`;
+for insert with check (bucket_id = 'vehicle-photos');
+
+create table if not exists public.driver_applications (
+  id uuid default gen_random_uuid() primary key,
+  first_name text not null,
+  last_name text,
+  dob text not null,
+  mobile_number text not null,
+  email text,
+  vehicle_type text not null check (vehicle_type in ('E-Rickshaw (Toto)', 'Auto Rickshaw')),
+  vehicle_number text not null,
+  stand_area text not null,
+  self_photo_url text default '',
+  vehicle_photo_url text default '',
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  approved_by text,
+  assigned_pin text,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+alter table public.driver_applications add column if not exists assigned_pin text;
+alter table public.driver_applications add column if not exists approved_by text;
+alter table public.driver_applications add column if not exists updated_at timestamptz default now();
+
+alter table public.driver_applications enable row level security;
+
+create policy "Public read driver applications" on public.driver_applications for select using (true);
+create policy "Public create driver application" on public.driver_applications for insert with check (true);
+create policy "Public update driver applications" on public.driver_applications for update using (true);
+
+create table if not exists public.verification_agents (
+  id uuid default gen_random_uuid() primary key,
+  agent_name text not null,
+  agent_phone text not null,
+  agent_pin text not null,
+  is_active boolean default true,
+  created_at timestamptz default now()
+);
+
+alter table public.verification_agents enable row level security;
+
+create policy "Public read verification agents" on public.verification_agents for select using (true);
+create policy "Owner insert verification agents" on public.verification_agents for insert with check (true);
+create policy "Owner update verification agents" on public.verification_agents for update using (true);
+create policy "Owner delete verification agents" on public.verification_agents for delete using (true);`;

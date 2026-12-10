@@ -36,3 +36,46 @@ export interface DriverFormInput {
   latitude?: number | null;
   longitude?: number | null;
 }
+
+export type DriverApplicationStatus = 'pending' | 'approved' | 'rejected';
+
+export interface DriverApplication {
+  id: string;
+  first_name: string;
+  last_name?: string | null;
+  dob: string;
+  mobile_number: string;
+  email?: string | null;
+  vehicle_type: VehicleType;
+  vehicle_number: string;
+  stand_area: string;
+  self_photo_url: string;
+  vehicle_photo_url: string;
+  status: DriverApplicationStatus;
+  approved_by?: string | null;
+  assigned_pin?: string | null;
+  created_at: string;
+  updated_at?: string | null;
+}
+
+export interface DriverApplicationInput {
+  first_name: string;
+  last_name?: string;
+  dob: string;
+  mobile_number: string;
+  email?: string;
+  vehicle_type: VehicleType;
+  vehicle_number: string;
+  stand_area: string;
+  self_photo_url: string;
+  vehicle_photo_url: string;
+}
+
+export interface VerificationAgent {
+  id: string;
+  agent_name: string;
+  agent_phone: string;
+  agent_pin: string;
+  is_active: boolean;
+  created_at: string;
+}
