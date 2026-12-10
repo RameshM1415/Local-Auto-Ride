@@ -871,38 +871,39 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F4F7FB] dark:bg-[#090D16] text-[#0F172A] dark:text-slate-100 transition-colors duration-200">
-      {/* Sticky Top Header */}
-      <header className="sticky top-0 z-30 bg-white/95 dark:bg-[#090D16]/95 backdrop-blur-md border-b border-[#E2E8F0] dark:border-slate-800/80 transition-colors">
-        <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+      {/* Sticky Bright Yellow Branded Top Header */}
+      <header className="sticky top-0 z-30 bg-[#FFD000] text-[#0F172A] rounded-b-3xl shadow-md shadow-amber-900/10 dark:shadow-black/40 transition-colors">
+        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           {/* Brand Area (4-tap within 2s unlocks Admin Login) */}
           <button
             type="button"
             onClick={handleSecretHeaderTap}
             className="flex items-center gap-3 text-left min-w-0 select-none focus:outline-none cursor-pointer"
           >
-            <div className="w-10 h-10 rounded-2xl overflow-hidden shadow-xs shrink-0">
-              <AutoLogo className="w-10 h-10" />
+            <div className="w-11 h-11 rounded-2xl bg-[#0F172A] p-0.5 shadow-md overflow-hidden shrink-0 ring-1 ring-black/10">
+              <AutoLogo className="w-full h-full" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-[#0F172A] dark:text-white leading-tight truncate">
-                Local Auto Ride
+              <h1 className="flex items-center gap-1 text-base sm:text-lg font-extrabold tracking-tight text-[#0F172A] leading-tight">
+                <MapPin className="w-4 h-4 text-[#0F172A] stroke-[2.5] shrink-0" aria-hidden="true" />
+                <span className="truncate">Local Auto Ride</span>
               </h1>
-              <p className="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 leading-tight truncate mt-0.5">
+              <p className="text-[11px] sm:text-xs font-semibold text-[#0F172A]/80 leading-tight truncate mt-0.5">
                 Apne Area Ka Auto &amp; Toto Turant Book Kare
               </p>
             </div>
           </button>
 
-          {/* Right Actions: Theme Toggle + Refresh + Role-Based Toggle (Online/Offline for Driver, Settings for Customer) */}
+          {/* Right Actions: White Squircle Pills (Dark/Light, Refresh, and Settings or Driver Online/Offline Toggle) */}
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               title={isDark ? 'Light Mode' : 'Dark Mode'}
-              className="w-10 h-10 rounded-full bg-[#F4F7FB] hover:bg-slate-200/80 dark:bg-[#111827] dark:hover:bg-slate-800 border border-[#E2E8F0] dark:border-slate-800 text-[#0F172A] dark:text-slate-200 hover:text-blue-600 dark:hover:text-[#FACC15] flex items-center justify-center transition-colors cursor-pointer"
+              className="w-10 h-10 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.96] shadow-sm text-slate-900 flex items-center justify-center transition-all cursor-pointer"
             >
-              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              {isDark ? <Sun className="w-4 h-4 stroke-[2.2]" /> : <Moon className="w-4 h-4 stroke-[2.2]" />}
             </button>
 
             <button
@@ -910,10 +911,10 @@ export default function App() {
               onClick={() => loadDrivers(true)}
               aria-label="Refresh driver list"
               title="Refresh list"
-              className="w-10 h-10 rounded-full bg-[#F4F7FB] hover:bg-slate-200/80 dark:bg-[#111827] dark:hover:bg-slate-800 border border-[#E2E8F0] dark:border-slate-800 text-[#0F172A] dark:text-slate-200 hover:text-blue-600 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              className="w-10 h-10 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.96] shadow-sm text-slate-900 flex items-center justify-center transition-all cursor-pointer"
             >
               <RefreshCw
-                className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-blue-600 dark:text-[#FACC15]' : ''}`}
+                className={`w-4 h-4 stroke-[2.2] ${isRefreshing ? 'animate-spin text-blue-600' : ''}`}
               />
             </button>
 
@@ -932,7 +933,7 @@ export default function App() {
                 onClick={() => {
                   void handleHeaderDutyToggle();
                 }}
-                className={`h-10 rounded-full p-1 inline-flex items-center gap-1.5 font-extrabold text-xs transition-all duration-200 shadow-sm active:scale-[0.97] cursor-pointer disabled:opacity-75 whitespace-nowrap shrink-0 ${
+                className={`h-10 rounded-full p-1 inline-flex items-center gap-1.5 font-extrabold text-xs transition-all duration-200 shadow-sm ring-2 ring-white/90 active:scale-[0.97] cursor-pointer disabled:opacity-75 whitespace-nowrap shrink-0 ${
                   loggedInDriver.is_available
                     ? 'bg-[#16A34A] hover:bg-[#15803D] text-white pl-3 pr-1'
                     : 'bg-red-600 hover:bg-red-500 text-white pl-1 pr-3 flex-row-reverse'
@@ -966,9 +967,9 @@ export default function App() {
                 onClick={() => setIsSettingsOpen(true)}
                 aria-label="Open Settings and Driver Portal"
                 title="Settings"
-                className="w-10 h-10 rounded-full bg-[#F4F7FB] hover:bg-slate-200/80 dark:bg-[#111827] dark:hover:bg-slate-800 border border-[#E2E8F0] dark:border-slate-800 text-[#0F172A] dark:text-slate-200 hover:text-blue-600 dark:hover:text-[#FACC15] flex items-center justify-center transition-colors cursor-pointer"
+                className="w-10 h-10 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.96] shadow-sm text-slate-900 flex items-center justify-center transition-all cursor-pointer"
               >
-                <Settings className="w-4 h-4" />
+                <Settings className="w-4 h-4 stroke-[2.2]" />
               </button>
             )}
           </div>
