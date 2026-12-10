@@ -8,11 +8,50 @@ import {
 import type { Driver, DriverFormInput } from '../types/driver';
 
 const LOCAL_STORAGE_KEY = 'local_auto_ride_drivers_v1';
+const LOCAL_DRIVER_APPROVERS_KEY = 'local_auto_ride_driver_approvers_v1';
 export const PHOTO_LOCK_DAYS = 90;
+
+function readLocalDriverApprovers(): Record<string, string> {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_DRIVER_APPROVERS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const clean: Record<string, string> = {};
+    for (const [key, val] of Object.entries(parsed)) {
+      if (typeof val === 'string' && val.trim()) {
+        clean[key] = val.trim();
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+export function recordLocalDriverApprover(mobileNumber: string, approvedBy: string): void {
+  const cleanPhone = sanitizeMobileNumber(mobileNumber);
+  const label = approvedBy.trim();
+  if (!cleanPhone || !label) return;
+  try {
+    const existing = readLocalDriverApprovers();
+    existing[cleanPhone] = label;
+    window.localStorage.setItem(LOCAL_DRIVER_APPROVERS_KEY, JSON.stringify(existing));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function normalizeDriverRow(raw: Record<string, unknown>): Driver {
   const sampleMatch = SAMPLE_DRIVERS.find((s) => s.id === raw.id);
   const mobile = String(raw.mobile_number ?? raw.phone ?? '');
+  const cleanPhone = sanitizeMobileNumber(mobile);
+  const localApprovers = readLocalDriverApprovers();
+  const rawApprovedBy =
+    typeof raw.approved_by === 'string' && raw.approved_by.trim() !== ''
+      ? raw.approved_by.trim()
+      : null;
+
   return {
     id: String(raw.id ?? ''),
     driver_name: String(raw.driver_name ?? ''),
@@ -43,6 +82,7 @@ function normalizeDriverRow(raw: Record<string, unknown>): Driver {
       typeof raw.photo_updated_at === 'string' && raw.photo_updated_at.trim() !== ''
         ? raw.photo_updated_at
         : null,
+    approved_by: rawApprovedBy ?? (cleanPhone ? localApprovers[cleanPhone] ?? null : null),
     is_available: Boolean(raw.is_available ?? true),
     is_approved: Boolean(raw.is_approved ?? false),
     latitude: typeof raw.latitude === 'number' && Number.isFinite(raw.latitude) ? raw.latitude : null,
@@ -465,10 +505,16 @@ export async function createDriver(
 
   const cleanWhatsapp = input.whatsapp_number ? sanitizeMobileNumber(input.whatsapp_number) : '';
   const cleanPin = input.driver_pin ? sanitizeDriverPin(input.driver_pin) : '';
+  const cleanMobile = sanitizeMobileNumber(input.mobile_number);
+  const approvedByLabel = input.approved_by?.trim() || null;
+
+  if (approvedByLabel && cleanMobile) {
+    recordLocalDriverApprover(cleanMobile, approvedByLabel);
+  }
 
   const basePayload = {
     driver_name: input.driver_name.trim(),
-    mobile_number: sanitizeMobileNumber(input.mobile_number),
+    mobile_number: cleanMobile,
     vehicle_type: input.vehicle_type,
     vehicle_number: formatVehicleNumber(input.vehicle_number),
     stand_area: input.stand_area.trim(),
@@ -482,13 +528,19 @@ export async function createDriver(
     is_approved: options.isApproved,
   };
 
-  const fullPayload = {
+  const standardExtendedPayload = {
     ...basePayload,
     whatsapp_number: cleanWhatsapp.length === 10 ? cleanWhatsapp : null,
     driver_pin: cleanPin.length === 4 ? cleanPin : null,
     photo_updated_at: input.photo_updated_at ?? null,
     latitude: hasCoords ? input.latitude! : null,
     longitude: hasCoords ? input.longitude! : null,
+  };
+
+  const fullPayload = {
+    ...standardExtendedPayload,
+    self_photo_url: input.self_photo_url || null,
+    approved_by: approvedByLabel,
   };
 
   if (supabase && isSupabaseConfigured) {
@@ -503,15 +555,37 @@ export async function createDriver(
         return normalizeDriverRow(data as Record<string, unknown>);
       }
 
-      // Graceful retry with base columns if existing Supabase table hasn't added newer optional columns yet
-      if (error && /column|schema|latitude|longitude|driver_pin|whatsapp_number|photo_updated_at/i.test(error.message || '')) {
+      // Tier 2 retry: if newer audit/selfie columns don't exist yet, preserve pin/coords/whatsapp!
+      if (error && /approved_by|self_photo_url|column|schema/i.test(error.message || '')) {
+        const { data: tier2Data, error: tier2Error } = await supabase
+          .from(DRIVERS_TABLE)
+          .insert([standardExtendedPayload])
+          .select()
+          .single();
+
+        if (!tier2Error && tier2Data) {
+          const normalized = normalizeDriverRow(tier2Data as Record<string, unknown>);
+          return {
+            ...normalized,
+            self_photo_url: input.self_photo_url || normalized.self_photo_url || null,
+            approved_by: approvedByLabel || normalized.approved_by || null,
+          };
+        }
+
+        // Tier 3 retry: base columns only
         const { data: fallbackData, error: fallbackError } = await supabase
           .from(DRIVERS_TABLE)
           .insert([basePayload])
           .select()
           .single();
         if (!fallbackError && fallbackData) {
-          return normalizeDriverRow(fallbackData as Record<string, unknown>);
+          const normalized = normalizeDriverRow(fallbackData as Record<string, unknown>);
+          return {
+            ...normalized,
+            driver_pin: standardExtendedPayload.driver_pin || normalized.driver_pin,
+            self_photo_url: input.self_photo_url || normalized.self_photo_url || null,
+            approved_by: approvedByLabel || normalized.approved_by || null,
+          };
         }
       }
     } catch {
@@ -560,6 +634,9 @@ export async function updateDriver(
         ? normalized.longitude
         : null;
   }
+  if (normalized.approved_by && normalized.mobile_number) {
+    recordLocalDriverApprover(normalized.mobile_number, normalized.approved_by);
+  }
 
   if (supabase && isSupabaseConfigured) {
     try {
@@ -574,7 +651,34 @@ export async function updateDriver(
         return normalizeDriverRow(data as Record<string, unknown>);
       }
 
-      if (error && /column|schema|latitude|longitude|driver_pin|whatsapp_number|photo_updated_at/i.test(error.message || '')) {
+      if (error && /column|schema|approved_by|self_photo|latitude|longitude|driver_pin|whatsapp_number|photo_updated_at/i.test(error.message || '')) {
+        // Tier 2: strip only approved_by & self_photo fields first so pin/coords still persist
+        const {
+          approved_by: _approvedBy,
+          self_photo: _selfPhoto,
+          self_photo_url: _selfPhotoUrl,
+          ...withoutAuditFields
+        } = normalized;
+
+        if (Object.keys(withoutAuditFields).length > 0) {
+          const { data: tier2Data, error: tier2Error } = await supabase
+            .from(DRIVERS_TABLE)
+            .update(withoutAuditFields)
+            .eq('id', id)
+            .select()
+            .single();
+
+          if (!tier2Error && tier2Data) {
+            const mapped = normalizeDriverRow(tier2Data as Record<string, unknown>);
+            return {
+              ...mapped,
+              self_photo_url: normalized.self_photo_url ?? mapped.self_photo_url ?? null,
+              approved_by: normalized.approved_by ?? mapped.approved_by ?? null,
+            };
+          }
+        }
+
+        // Tier 3: base columns only
         const {
           latitude: _lat,
           longitude: _lng,
@@ -582,7 +686,8 @@ export async function updateDriver(
           driver_pin: _pin,
           photo_updated_at: _photoTs,
           ...baseUpdates
-        } = normalized;
+        } = withoutAuditFields;
+
         if (Object.keys(baseUpdates).length > 0) {
           const { data: fallbackData, error: fallbackError } = await supabase
             .from(DRIVERS_TABLE)
@@ -591,7 +696,11 @@ export async function updateDriver(
             .select()
             .single();
           if (!fallbackError && fallbackData) {
-            return normalizeDriverRow(fallbackData as Record<string, unknown>);
+            const mapped = normalizeDriverRow(fallbackData as Record<string, unknown>);
+            return {
+              ...mapped,
+              approved_by: normalized.approved_by ?? mapped.approved_by ?? null,
+            };
           }
         }
       }

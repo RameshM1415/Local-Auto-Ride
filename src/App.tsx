@@ -1442,6 +1442,7 @@ export default function App() {
       {/* Concealed Owner Admin & Field Verification Agent Portal (5-tap on App Version v1.0.0) */}
       <VerificationPortalModal
         isOpen={isVerificationPortalOpen}
+        drivers={drivers}
         onClose={() => setIsVerificationPortalOpen(false)}
         onDriverApproved={(driver) => {
           setDrivers((prev) =>
@@ -1450,6 +1451,7 @@ export default function App() {
               : [driver, ...prev],
           );
         }}
+        onDriversChange={(updater) => setDrivers(updater)}
       />
 
       {/* Google Play Store Ready Privacy Policy Modal */}

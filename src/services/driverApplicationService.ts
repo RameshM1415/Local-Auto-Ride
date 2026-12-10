@@ -10,11 +10,13 @@ import type {
   DriverApplication,
   DriverApplicationInput,
   DriverApplicationStatus,
+  VehicleType,
   VerificationAgent,
 } from '../types/driver';
 import {
   createDriver,
   formatVehicleNumber,
+  recordLocalDriverApprover,
   sanitizeDriverPin,
   sanitizeMobileNumber,
   updateDriver,
@@ -164,6 +166,40 @@ export function buildApplicantWhatsAppVerifyUrl(app: DriverApplication): string 
   return `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(text)}`;
 }
 
+export function getPermanentDriverIdFromPhone(mobileNumber: string): string {
+  const cleanPhone = sanitizeMobileNumber(mobileNumber);
+  const suffix = (cleanPhone.slice(-5) || '00000').padStart(5, '0');
+  return `LAR-${suffix}`;
+}
+
+export function buildDriverWelcomeKitWhatsAppUrl(params: {
+  driverName: string;
+  mobileNumber: string;
+  vehicleNumber: string;
+  standArea: string;
+  assignedPin: string;
+  approvedBy: string;
+}): string {
+  const cleanPhone = sanitizeMobileNumber(params.mobileNumber);
+  const permanentId = getPermanentDriverIdFromPhone(cleanPhone);
+  const text = [
+    `Namaste ${params.driverName} ji!`,
+    `Badhai ho — aapka Local Auto Ride Driver Account verify aur LIVE approve ho gaya hai.`,
+    ``,
+    `Permanent Driver ID: ${permanentId}`,
+    `Registered Mobile: +91 ${cleanPhone}`,
+    `4-Digit Login PIN: ${params.assignedPin}`,
+    `Vehicle Number: ${params.vehicleNumber}`,
+    `Stand / Chauraha: ${params.standArea}`,
+    `Verified By: ${params.approvedBy}`,
+    ``,
+    `Login kaise karein:`,
+    `Local Auto Ride app kholein -> Settings / Profile -> "Driver Login" par click karein -> Mobile Number aur apna 4-Digit PIN daalein.`,
+  ].join('\n');
+
+  return `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(text)}`;
+}
+
 export async function submitDriverApplication(
   input: DriverApplicationInput,
 ): Promise<{ application: DriverApplication; savedToCloud: boolean; cloudWarning: string }> {
@@ -301,6 +337,7 @@ export async function approveDriverApplication(
   application: DriverApplication,
   approvedBy: string,
   customPin?: string,
+  coords?: { latitude: number; longitude: number } | null,
 ): Promise<{ application: DriverApplication; driver: Driver; assignedPin: string }> {
   const assignedPin =
     customPin && sanitizeDriverPin(customPin).length === 4
@@ -310,6 +347,8 @@ export async function approveDriverApplication(
   const fullName = getApplicationFullName(application);
   const cleanPhone = sanitizeMobileNumber(application.mobile_number);
   const nowIso = new Date().toISOString();
+
+  recordLocalDriverApprover(cleanPhone, approvedBy);
 
   // 1. Update driver_applications status to 'approved'
   let updatedApplication: DriverApplication = {
@@ -360,6 +399,12 @@ export async function approveDriverApplication(
 
   // 2. Automatically create or activate driver in Supabase `drivers` table
   let activatedDriver: Driver | null = null;
+  const hasCoords =
+    coords &&
+    typeof coords.latitude === 'number' &&
+    Number.isFinite(coords.latitude) &&
+    typeof coords.longitude === 'number' &&
+    Number.isFinite(coords.longitude);
 
   if (supabase && isSupabaseConfigured) {
     try {
@@ -381,7 +426,11 @@ export async function approveDriverApplication(
           vehicle_number: application.vehicle_number,
           stand_area: application.stand_area,
           photo_url: application.vehicle_photo_url || '',
+          self_photo_url: application.self_photo_url || null,
           photo_updated_at: application.vehicle_photo_url ? nowIso : null,
+          approved_by: approvedBy,
+          latitude: hasCoords ? coords!.latitude : undefined,
+          longitude: hasCoords ? coords!.longitude : undefined,
           is_available: true,
           is_approved: true,
         });
@@ -406,7 +455,11 @@ export async function approveDriverApplication(
             ? '4 Seater • Reserve & Local'
             : '3 Seater • Reserve & Local',
         photo_url: application.vehicle_photo_url || '',
+        self_photo_url: application.self_photo_url || null,
         photo_updated_at: application.vehicle_photo_url ? nowIso : null,
+        approved_by: approvedBy,
+        latitude: hasCoords ? coords!.latitude : null,
+        longitude: hasCoords ? coords!.longitude : null,
         is_available: true,
       },
       { isApproved: true },
@@ -415,9 +468,106 @@ export async function approveDriverApplication(
 
   return {
     application: updatedApplication,
-    driver: activatedDriver,
+    driver: {
+      ...activatedDriver,
+      approved_by: approvedBy,
+      self_photo_url: application.self_photo_url || activatedDriver.self_photo_url || null,
+    },
     assignedPin,
   };
+}
+
+export interface FastOnSpotKycInput {
+  firstName: string;
+  lastName?: string;
+  mobileNumber: string;
+  vehicleType: VehicleType;
+  vehicleNumber: string;
+  standArea: string;
+  selfPhotoUrl: string;
+  vehiclePhotoUrl: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  customPin?: string;
+}
+
+export async function fastOnSpotKycApprove(
+  input: FastOnSpotKycInput,
+  approvedBy: string,
+): Promise<{ application: DriverApplication; driver: Driver; assignedPin: string }> {
+  const cleanPhone = sanitizeMobileNumber(input.mobileNumber);
+  const assignedPin =
+    input.customPin && sanitizeDriverPin(input.customPin).length === 4
+      ? sanitizeDriverPin(input.customPin)
+      : getDefaultPinForMobile(cleanPhone);
+
+  const nowIso = new Date().toISOString();
+  const appPayload = {
+    first_name: input.firstName.trim(),
+    last_name: input.lastName?.trim() || null,
+    dob: 'On-Spot KYC',
+    mobile_number: cleanPhone,
+    email: null,
+    vehicle_type: input.vehicleType,
+    vehicle_number: formatVehicleNumber(input.vehicleNumber),
+    stand_area: input.standArea.trim(),
+    self_photo_url: input.selfPhotoUrl,
+    vehicle_photo_url: input.vehiclePhotoUrl,
+    status: 'approved' as const,
+    approved_by: approvedBy,
+    assigned_pin: assignedPin,
+  };
+
+  let createdApp: DriverApplication = {
+    id: `local-app-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    ...appPayload,
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+
+  if (supabase && isSupabaseConfigured) {
+    try {
+      const { data, error } = await supabase
+        .from(DRIVER_APPLICATIONS_TABLE)
+        .insert([appPayload])
+        .select()
+        .single();
+
+      if (!error && data) {
+        createdApp = normalizeApplicationRow(data as Record<string, unknown>);
+      } else if (error && /assigned_pin|column/i.test(error.message || '')) {
+        const { assigned_pin: _pin, ...withoutPin } = appPayload;
+        const { data: fallbackData, error: fallbackError } = await supabase
+          .from(DRIVER_APPLICATIONS_TABLE)
+          .insert([withoutPin])
+          .select()
+          .single();
+        if (!fallbackError && fallbackData) {
+          createdApp = {
+            ...normalizeApplicationRow(fallbackData as Record<string, unknown>),
+            assigned_pin: assignedPin,
+          };
+        }
+      }
+    } catch {
+      // Keep local audit record
+    }
+  }
+
+  upsertLocalApplication(createdApp);
+
+  const hasCoords =
+    typeof input.latitude === 'number' &&
+    Number.isFinite(input.latitude) &&
+    typeof input.longitude === 'number' &&
+    Number.isFinite(input.longitude);
+
+  return approveDriverApplication(
+    createdApp,
+    approvedBy,
+    assignedPin,
+    hasCoords ? { latitude: input.latitude!, longitude: input.longitude! } : null,
+  );
 }
 
 export async function rejectDriverApplication(

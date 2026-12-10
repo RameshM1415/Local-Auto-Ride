@@ -37,7 +37,9 @@ create table if not exists public.drivers (
   stand_area text not null,
   seating_info text default '4 Seater • Reserve & Local',
   photo_url text default '',
+  self_photo_url text default '',
   photo_updated_at timestamptz,
+  approved_by text,
   is_available boolean default true,
   is_approved boolean default false,
   latitude double precision,
@@ -47,7 +49,9 @@ create table if not exists public.drivers (
 
 alter table public.drivers add column if not exists whatsapp_number text;
 alter table public.drivers add column if not exists driver_pin text;
+alter table public.drivers add column if not exists self_photo_url text;
 alter table public.drivers add column if not exists photo_updated_at timestamptz;
+alter table public.drivers add column if not exists approved_by text;
 alter table public.drivers add column if not exists latitude double precision;
 alter table public.drivers add column if not exists longitude double precision;
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -10,11 +10,13 @@ import {
   Loader2,
   Plus,
   Shield,
+  ShieldCheck,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import { isSupabaseConfigured, SUPABASE_SETUP_SQL } from '../lib/supabase';
+import { fetchAllDriverApplications } from '../services/driverApplicationService';
 import {
   createDriver,
   deleteDriver,
@@ -78,6 +80,34 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [editPhotoFile, setEditPhotoFile] = useState<File | null>(null);
   const [editPhotoPreview, setEditPhotoPreview] = useState('');
   const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [approverByPhone, setApproverByPhone] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    const loadApprovers = async () => {
+      try {
+        const apps = await fetchAllDriverApplications();
+        if (cancelled) return;
+        const map: Record<string, string> = {};
+        for (const app of apps) {
+          if (app.status === 'approved' && app.approved_by) {
+            const clean = sanitizeMobileNumber(app.mobile_number);
+            if (clean && !map[clean]) {
+              map[clean] = app.approved_by;
+            }
+          }
+        }
+        setApproverByPhone(map);
+      } catch {
+        // Ignore network issues
+      }
+    };
+    void loadApprovers();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -97,7 +127,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
 
   const handleApprove = async (driver: Driver) => {
     setBusyId(driver.id);
-    const updated = await updateDriver(driver.id, { is_approved: true });
+    const updated = await updateDriver(driver.id, {
+      is_approved: true,
+      approved_by: driver.approved_by || 'Owner Admin',
+      mobile_number: driver.mobile_number,
+    });
     if (updated) {
       onDriversChange((prev) => prev.map((d) => (d.id === driver.id ? updated : d)));
     }
@@ -192,6 +226,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
           stand_area: newStand.trim(),
           seating_info: newSeating.trim(),
           photo_url: photoUrl,
+          approved_by: 'Owner Admin',
           is_available: newAvailable,
           latitude: parsedLat,
           longitude: parsedLng,
@@ -474,6 +509,15 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                             {driver.stand_area}
                           </p>
                           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-500/15 border border-blue-200 dark:border-blue-500/30 text-blue-800 dark:text-blue-300 font-bold">
+                              <ShieldCheck className="w-3 h-3 shrink-0" />
+                              <span>
+                                Approved by:{' '}
+                                {driver.approved_by ||
+                                  approverByPhone[sanitizeMobileNumber(driver.mobile_number)] ||
+                                  'Owner Admin'}
+                              </span>
+                            </span>
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-plate font-bold">
                               <KeyRound className="w-3 h-3 text-amber-600 dark:text-[#FACC15]" />
                               PIN: {driver.driver_pin || 'Not Set'}
