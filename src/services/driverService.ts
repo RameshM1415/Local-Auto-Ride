@@ -31,6 +31,14 @@ function normalizeDriverRow(raw: Record<string, unknown>): Driver {
     stand_area: String(raw.stand_area ?? raw.route_area ?? ''),
     seating_info: String(raw.seating_info ?? '4 Seater • Reserve & Local'),
     photo_url: String(raw.photo_url ?? ''),
+    self_photo:
+      typeof raw.self_photo === 'string' && raw.self_photo.trim() !== ''
+        ? raw.self_photo
+        : null,
+    self_photo_url:
+      typeof raw.self_photo_url === 'string' && raw.self_photo_url.trim() !== ''
+        ? raw.self_photo_url
+        : null,
     photo_updated_at:
       typeof raw.photo_updated_at === 'string' && raw.photo_updated_at.trim() !== ''
         ? raw.photo_updated_at

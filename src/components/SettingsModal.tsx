@@ -43,6 +43,7 @@ import {
 } from '../services/driverService';
 import type { Driver } from '../types/driver';
 import { WhatsAppIcon } from './AutoLogo';
+import { DriverDigitalIdCard } from './DriverDigitalIdCard';
 import { VehicleImage } from './VehicleImage';
 
 // Replace with your real 12-digit support number (including 91 country code)
@@ -109,9 +110,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [editPhone, setEditPhone] = useState('');
   const [editWhatsapp, setEditWhatsapp] = useState('');
   const [editStand, setEditStand] = useState('');
-  const [editAvailable, setEditAvailable] = useState(true);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
-  const [isTogglingStatus, setIsTogglingStatus] = useState(false);
   const [profileError, setProfileError] = useState('');
   const [profileSuccess, setProfileSuccess] = useState('');
 
@@ -183,7 +182,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setEditPhone(activeDriver.mobile_number);
     setEditWhatsapp(activeDriver.whatsapp_number || '');
     setEditStand(activeDriver.stand_area);
-    setEditAvailable(activeDriver.is_available);
   }, [activeDriver, view]);
 
   if (!isOpen) return null;
@@ -248,7 +246,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setEditPhone(verifiedDriverForStep2.mobile_number);
     setEditWhatsapp(verifiedDriverForStep2.whatsapp_number || '');
     setEditStand(verifiedDriverForStep2.stand_area);
-    setEditAvailable(verifiedDriverForStep2.is_available);
 
     setLoginPin('');
     setLoginError('');
@@ -259,35 +256,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     resetTransientForms();
     onDriverLogout();
     setView('general');
-  };
-
-  const handleQuickToggleAvailability = async () => {
-    if (!activeDriver || isTogglingStatus) return;
-    setIsTogglingStatus(true);
-    setProfileError('');
-    setProfileSuccess('');
-    const nextStatus = !editAvailable;
-    setEditAvailable(nextStatus);
-
-    try {
-      const updated = await updateDriver(activeDriver.id, { is_available: nextStatus });
-      if (updated) {
-        onDriverUpdated(updated);
-        setProfileSuccess(
-          nextStatus
-            ? 'Aapka status ab "Available" live ho gaya hai!'
-            : 'Aapka status ab "Busy" set ho gaya hai.',
-        );
-      } else {
-        setEditAvailable(!nextStatus);
-        setProfileError('Status update karne me dikkat aayi. Dubara try karein.');
-      }
-    } catch {
-      setEditAvailable(!nextStatus);
-      setProfileError('Status update karne me dikkat aayi. Dubara try karein.');
-    } finally {
-      setIsTogglingStatus(false);
-    }
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -325,7 +293,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         mobile_number: cleanPhone,
         whatsapp_number: cleanWa.length === 10 ? cleanWa : null,
         stand_area: cleanStand,
-        is_available: editAvailable,
+        is_available: activeDriver.is_available,
       });
 
       if (updated) {
@@ -974,74 +942,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* ===================================================== */}
           {view === 'driver-dashboard' && activeDriver && (
             <div className="space-y-5">
-              {/* Driver Identity & Large Available (Green) / Busy (Red) Switch */}
-              <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-xs dark:shadow-none p-5 space-y-4">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-plate text-xs font-extrabold px-2.5 py-0.5 rounded bg-[#FACC15] text-[#090D16]">
-                      {activeDriver.vehicle_number}
-                    </span>
-                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-                      {activeDriver.vehicle_type}
-                    </span>
-                  </div>
-                  <p className="mt-1.5 text-lg font-extrabold text-slate-900 dark:text-white truncate">
-                    {activeDriver.driver_name}
-                  </p>
-                </div>
-
-                {/* Large Available (Green) / Busy (Red) Toggle Switch */}
-                <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
-                  <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-400">
-                    <span>Live Duty Status (Cards par turant dikhega)</span>
-                    <span
-                      className={
-                        editAvailable
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-red-600 dark:text-red-400'
-                      }
-                    >
-                      {editAvailable ? 'ONLINE · AVAILABLE' : 'OFFLINE · BUSY'}
-                    </span>
-                  </div>
-
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={editAvailable}
-                    disabled={isTogglingStatus}
-                    onClick={handleQuickToggleAvailability}
-                    className={`w-full h-14 px-4 rounded-2xl font-extrabold text-sm sm:text-base flex items-center justify-between gap-3 transition-all cursor-pointer shadow-md active:scale-[0.99] disabled:opacity-70 ${
-                      editAvailable
-                        ? 'bg-emerald-500 hover:bg-emerald-400 text-[#090D16] shadow-emerald-500/25'
-                        : 'bg-red-600 hover:bg-red-500 text-white shadow-red-600/25'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      {isTogglingStatus ? (
-                        <Loader2 className="w-5 h-5 animate-spin" />
-                      ) : (
-                        <span
-                          className={`w-3 h-3 rounded-full ${
-                            editAvailable ? 'bg-[#090D16]' : 'bg-white'
-                          }`}
-                        />
-                      )}
-                      <span>{editAvailable ? 'Available (Ride Ke Liye Ready)' : 'Busy (Abhi Ride Par Hoon)'}</span>
-                    </div>
-
-                    {/* Visual Pill Switch Track */}
-                    <span
-                      aria-hidden="true"
-                      className={`w-12 h-7 rounded-full p-1 flex items-center transition-colors shrink-0 ${
-                        editAvailable ? 'bg-[#090D16]/25 justify-end' : 'bg-black/25 justify-start'
-                      }`}
-                    >
-                      <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
-                    </span>
-                  </button>
-                </div>
-              </div>
+              {/* 3D Colourful Premium Digital Driver ID Card */}
+              <DriverDigitalIdCard driver={activeDriver} />
 
               {/* Editable Profile Details Card (NEVER LOCKED) */}
               <form

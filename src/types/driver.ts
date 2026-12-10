@@ -13,6 +13,8 @@ export interface Driver {
   stand_area: string;
   seating_info: string;
   photo_url: string;
+  self_photo?: string | null;
+  self_photo_url?: string | null;
   photo_updated_at?: string | null;
   is_available: boolean;
   is_approved: boolean;
