@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { AdminDashboardModal } from './components/AdminDashboardModal';
 import { AdminLoginModal } from './components/AdminLoginModal';
+import { AgentDashboardModal } from './components/AgentDashboardModal';
 import { AutoLogo } from './components/AutoLogo';
 import { CustomerActiveRideModal } from './components/CustomerActiveRideModal';
 import { CustomerOtpModal } from './components/CustomerOtpModal';
@@ -36,6 +37,11 @@ import { SettingsModal } from './components/SettingsModal';
 import { SupportCareModal } from './components/SupportCareModal';
 import { VerificationPortalModal } from './components/VerificationPortalModal';
 import { useTheme } from './hooks/useTheme';
+import {
+  clearLoggedInAgent,
+  getStoredLoggedInAgent,
+  saveLoggedInAgent,
+} from './services/driverApplicationService';
 import { buildCallUrl, clearLocalAppCache, fetchAllDrivers, updateDriver } from './services/driverService';
 import {
   AUTO_EXPIRE_DISTANCE_METERS,
@@ -58,7 +64,7 @@ import {
   updateDriverBookingLocation,
   type RideBooking,
 } from './services/rideBookingService';
-import type { Driver, FilterOption } from './types/driver';
+import type { Driver, FilterOption, VerificationAgent } from './types/driver';
 import {
   calculateDistanceKm,
   hasValidCoordinates,
@@ -138,6 +144,12 @@ export default function App() {
       return null;
     }
   });
+
+  // Persistent Field Agent Session (saved in localStorage as `loggedInAgent` until explicit Logout)
+  const [loggedInAgent, setLoggedInAgent] = useState<VerificationAgent | null>(() =>
+    getStoredLoggedInAgent(),
+  );
+  const [isAgentDashboardOpen, setIsAgentDashboardOpen] = useState(false);
 
   // Customer Pickup OTP state (generated strictly once per explicit click, never via useEffect)
   const [isCustomerOtpOpen, setIsCustomerOtpOpen] = useState(false);
@@ -293,6 +305,19 @@ export default function App() {
     } catch {
       // Ignore storage errors
     }
+  }, []);
+
+  const handleAgentLogin = useCallback((agent: VerificationAgent) => {
+    saveLoggedInAgent(agent);
+    setLoggedInAgent(agent);
+    setIsSettingsOpen(false);
+    setIsAgentDashboardOpen(true);
+  }, []);
+
+  const handleAgentLogout = useCallback(() => {
+    clearLoggedInAgent();
+    setLoggedInAgent(null);
+    setIsAgentDashboardOpen(false);
   }, []);
 
   const handleHeaderDutyToggle = useCallback(async () => {
@@ -1365,11 +1390,12 @@ export default function App() {
         onDriversChange={(updater) => setDrivers(updater)}
       />
 
-      {/* Settings & Driver Portal */}
+      {/* Settings & Driver / Agent Auto-Detect Login Portal */}
       <SettingsModal
         isOpen={isSettingsOpen}
         drivers={drivers}
         loggedInDriverId={loggedInDriverId}
+        loggedInAgent={loggedInAgent}
         hasActiveRide={
           loggedInDriver
             ? Boolean(activeDriverBooking && activeDriverBooking.status === 'accepted')
@@ -1409,8 +1435,13 @@ export default function App() {
           setIsSettingsOpen(false);
           setIsVerificationPortalOpen(true);
         }}
+        onOpenAgentDashboard={() => {
+          setIsSettingsOpen(false);
+          setIsAgentDashboardOpen(true);
+        }}
         onDriverLogin={handleDriverLogin}
         onDriverLogout={handleDriverLogout}
+        onAgentLogin={handleAgentLogin}
         onDriverUpdated={(updated) => {
           setDrivers((prev) =>
             prev.some((d) => d.id === updated.id)
@@ -1425,6 +1456,21 @@ export default function App() {
         onOpenFullPrivacy={() => {
           setIsSettingsOpen(false);
           setIsPrivacyOpen(true);
+        }}
+      />
+
+      {/* Dedicated Agent Dashboard (Opened automatically when an Agent logs in via Driver Login) */}
+      <AgentDashboardModal
+        isOpen={isAgentDashboardOpen}
+        agent={loggedInAgent}
+        onClose={() => setIsAgentDashboardOpen(false)}
+        onLogout={handleAgentLogout}
+        onDriverApproved={(driver) => {
+          setDrivers((prev) =>
+            prev.some((d) => d.id === driver.id)
+              ? prev.map((d) => (d.id === driver.id ? driver : d))
+              : [driver, ...prev],
+          );
         }}
       />
 

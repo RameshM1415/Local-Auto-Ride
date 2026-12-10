@@ -33,6 +33,10 @@ import {
   X,
 } from 'lucide-react';
 import {
+  authenticateVerificationAgent,
+  findVerificationAgentByPhone,
+} from '../services/driverApplicationService';
+import {
   findDriverByRegisteredPhone,
   getPhotoLockStatus,
   PHOTO_LOCK_DAYS,
@@ -41,7 +45,7 @@ import {
   uploadVehiclePhoto,
   verifyDriverPin,
 } from '../services/driverService';
-import type { Driver } from '../types/driver';
+import type { Driver, VerificationAgent } from '../types/driver';
 import { WhatsAppIcon } from './AutoLogo';
 import { DriverDigitalIdCard } from './DriverDigitalIdCard';
 import { VehicleImage } from './VehicleImage';
@@ -55,6 +59,7 @@ interface SettingsModalProps {
   isOpen: boolean;
   drivers: Driver[];
   loggedInDriverId: string | null;
+  loggedInAgent: VerificationAgent | null;
   hasActiveRide: boolean;
   activeRideSubtitle: string;
   initialDriverLoginPhone?: string;
@@ -63,8 +68,10 @@ interface SettingsModalProps {
   onOpenActiveRide: () => void;
   onOpenDriverJoining: () => void;
   onOpenVerificationPortal: () => void;
+  onOpenAgentDashboard: () => void;
   onDriverLogin: (driver: Driver) => void;
   onDriverLogout: () => void;
+  onAgentLogin: (agent: VerificationAgent) => void;
   onDriverUpdated: (updated: Driver) => void;
   onClearCacheAndReload: () => Promise<void>;
   onOpenFullPrivacy?: () => void;
@@ -74,6 +81,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
   drivers,
   loggedInDriverId,
+  loggedInAgent,
   hasActiveRide,
   activeRideSubtitle,
   initialDriverLoginPhone,
@@ -82,8 +90,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onOpenActiveRide,
   onOpenDriverJoining,
   onOpenVerificationPortal,
+  onOpenAgentDashboard,
   onDriverLogin,
   onDriverLogout,
+  onAgentLogin,
   onDriverUpdated,
   onClearCacheAndReload,
   onOpenFullPrivacy,
@@ -97,10 +107,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [shareMessage, setShareMessage] = useState('');
   const [isSupportExpanded, setIsSupportExpanded] = useState(false);
 
-  // 2-Step Driver Login form state
+  // 2-Step Smart Auto-Detect Login form state (Agent or Driver)
   const [loginPhone, setLoginPhone] = useState('');
   const [isCheckingPhone, setIsCheckingPhone] = useState(false);
+  const [isVerifyingPin, setIsVerifyingPin] = useState(false);
   const [verifiedDriverForStep2, setVerifiedDriverForStep2] = useState<Driver | null>(null);
+  const [verifiedAgentForStep2, setVerifiedAgentForStep2] = useState<VerificationAgent | null>(null);
   const [loginPin, setLoginPin] = useState('');
   const [showPin, setShowPin] = useState(false);
   const [loginError, setLoginError] = useState('');
@@ -127,10 +139,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const resetTransientForms = () => {
     setVerifiedDriverForStep2(null);
+    setVerifiedAgentForStep2(null);
     setLoginPhone('');
     setLoginPin('');
     setShowPin(false);
     setLoginError('');
+    setIsVerifyingPin(false);
     setSelectedPhotoFile(null);
     setSelectedPhotoPreview('');
     setProfileError('');
@@ -190,66 +204,110 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     ? getPhotoLockStatus(activeDriver.photo_updated_at)
     : getPhotoLockStatus(null);
 
-  // Open Driver Dashboard if already persistently logged in; otherwise start Step 1 login
+  // Open Driver Dashboard or Agent Dashboard if already logged in; otherwise start Step 1 login
   const handleOpenDriverPortal = () => {
     resetTransientForms();
     if (activeDriver) {
       setView('driver-dashboard');
       return;
     }
+    if (loggedInAgent) {
+      onOpenAgentDashboard();
+      return;
+    }
     setView('driver-login-phone');
   };
 
-  // STEP 1: Verify Registered Mobile Number against Supabase `drivers` table
+  // STEP 1: Auto-detect Mobile Number in Supabase `verification_agents` first, then `drivers`
   const handleStep1Next = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError('');
-    setIsCheckingPhone(true);
 
+    const cleanPhone = sanitizeMobileNumber(loginPhone);
+    if (cleanPhone.length !== 10) {
+      setLoginError('Kripya 10 digit ka registered mobile number daalein.');
+      return;
+    }
+
+    setIsCheckingPhone(true);
     try {
-      const { driver, error } = await findDriverByRegisteredPhone(loginPhone, drivers);
-      if (!driver) {
-        setLoginError(error || 'Yeh mobile number registered driver list mein nahi hai.');
+      const [matchedAgent, driverResult] = await Promise.all([
+        findVerificationAgentByPhone(cleanPhone),
+        findDriverByRegisteredPhone(cleanPhone, drivers),
+      ]);
+
+      const activeMatchedAgent = matchedAgent && matchedAgent.is_active ? matchedAgent : null;
+
+      if (activeMatchedAgent || driverResult.driver) {
+        setVerifiedAgentForStep2(activeMatchedAgent);
+        setVerifiedDriverForStep2(driverResult.driver);
+        setLoginPin('');
+        setLoginError('');
+        setView('driver-login-pin');
         return;
       }
 
-      setVerifiedDriverForStep2(driver);
-      setLoginPin('');
-      setLoginError('');
-      setView('driver-login-pin');
+      if (matchedAgent && !matchedAgent.is_active) {
+        setLoginError('Aapka Field Agent account Owner dwara deactivate kar diya gaya hai.');
+        return;
+      }
+
+      setLoginError(
+        driverResult.error || 'Yeh mobile number registered Driver ya Agent list mein nahi hai.',
+      );
     } finally {
       setIsCheckingPhone(false);
     }
   };
 
-  // STEP 2: Verify Driver Password / 4-Digit PIN
-  const handleStep2Submit = (e: React.FormEvent) => {
+  // STEP 2: Auto-detect Agent (`verification_agents` first) or Driver (`drivers`) on Password/PIN submit
+  const handleStep2Submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError('');
 
-    if (!verifiedDriverForStep2) {
+    if (!verifiedAgentForStep2 && !verifiedDriverForStep2) {
       setView('driver-login-phone');
       return;
     }
 
-    const { valid, error } = verifyDriverPin(verifiedDriverForStep2, loginPin);
-    if (!valid) {
-      setLoginError(error);
-      return;
+    setIsVerifyingPin(true);
+    try {
+      // STEP A: Check Supabase `verification_agents` first (agent_phone + agent_pin + is_active = true)
+      const agentAuth = await authenticateVerificationAgent(loginPhone, loginPin);
+      if (agentAuth.agent) {
+        resetTransientForms();
+        setView('general');
+        onAgentLogin(agentAuth.agent);
+        return;
+      }
+
+      // STEP B: Otherwise check Supabase `drivers` table as usual
+      if (verifiedDriverForStep2) {
+        const { valid, error } = verifyDriverPin(verifiedDriverForStep2, loginPin);
+        if (!valid) {
+          setLoginError(error);
+          return;
+        }
+
+        // Persist driver session in App state + localStorage until explicit Logout
+        onDriverUpdated(verifiedDriverForStep2);
+        onDriverLogin(verifiedDriverForStep2);
+
+        setEditName(verifiedDriverForStep2.driver_name);
+        setEditPhone(verifiedDriverForStep2.mobile_number);
+        setEditWhatsapp(verifiedDriverForStep2.whatsapp_number || '');
+        setEditStand(verifiedDriverForStep2.stand_area);
+
+        setLoginPin('');
+        setLoginError('');
+        setView('driver-dashboard');
+        return;
+      }
+
+      setLoginError(agentAuth.error || 'Galat Password / PIN! Kripya sahi PIN daalein.');
+    } finally {
+      setIsVerifyingPin(false);
     }
-
-    // Persist driver session in App state + localStorage until explicit Logout
-    onDriverUpdated(verifiedDriverForStep2);
-    onDriverLogin(verifiedDriverForStep2);
-
-    setEditName(verifiedDriverForStep2.driver_name);
-    setEditPhone(verifiedDriverForStep2.mobile_number);
-    setEditWhatsapp(verifiedDriverForStep2.whatsapp_number || '');
-    setEditStand(verifiedDriverForStep2.stand_area);
-
-    setLoginPin('');
-    setLoginError('');
-    setView('driver-dashboard');
   };
 
   const handleDriverLogout = () => {
@@ -404,6 +462,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleBackNavigation = () => {
     if (view === 'driver-login-pin') {
       setVerifiedDriverForStep2(null);
+      setVerifiedAgentForStep2(null);
       setLoginPin('');
       setShowPin(false);
       setLoginError('');
@@ -758,7 +817,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
-              {/* Bottom Buttons: Driver Login / Dashboard (+ New Driver Joining only when logged out) */}
+              {/* Bottom Buttons: Driver Login / Driver or Agent Dashboard (+ New Driver Joining only when logged out) */}
               <div className="pt-2 space-y-3">
                 <button
                   type="button"
@@ -766,10 +825,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="w-full h-13 rounded-2xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.99] text-[#090D16] font-extrabold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm"
                 >
                   <LogIn className="w-4 h-4 stroke-[2.4]" />
-                  <span>{activeDriver ? `Driver Dashboard (${activeDriver.driver_name})` : 'Driver Login'}</span>
+                  <span>
+                    {activeDriver
+                      ? `Driver Dashboard (${activeDriver.driver_name})`
+                      : loggedInAgent
+                        ? `Agent Dashboard (${loggedInAgent.agent_name})`
+                        : 'Driver Login'}
+                  </span>
                 </button>
 
-                {!activeDriver && !loggedInDriverId && (
+                {!activeDriver && !loggedInDriverId && !loggedInAgent && (
                   <button
                     type="button"
                     onClick={onOpenDriverJoining}
@@ -858,11 +923,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           )}
 
           {/* ===================================================== */}
-          {/* VIEW 3: STEP 2 — DRIVER PASSWORD / 4-DIGIT PIN        */}
+          {/* VIEW 3: STEP 2 — PASSWORD / PIN (AUTO-DETECT ROLE)    */}
           {/* ===================================================== */}
-          {view === 'driver-login-pin' && verifiedDriverForStep2 && (
+          {view === 'driver-login-pin' && (verifiedAgentForStep2 || verifiedDriverForStep2) && (
             <form
-              onSubmit={handleStep2Submit}
+              onSubmit={(e) => {
+                void handleStep2Submit(e);
+              }}
               className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-xs dark:shadow-none p-5 sm:p-6 space-y-5"
             >
               <div className="flex items-center gap-3">
@@ -871,10 +938,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-base font-extrabold text-slate-900 dark:text-white truncate">
-                    Namaste, {verifiedDriverForStep2.driver_name}
+                    Namaste, {verifiedAgentForStep2?.agent_name || verifiedDriverForStep2?.driver_name}
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    +91 {verifiedDriverForStep2.mobile_number} · {verifiedDriverForStep2.vehicle_number}
+                    {verifiedAgentForStep2
+                      ? `+91 ${verifiedAgentForStep2.agent_phone} · Verified Agent`
+                      : `+91 ${verifiedDriverForStep2?.mobile_number} · ${verifiedDriverForStep2?.vehicle_number}`}
                   </p>
                 </div>
               </div>
@@ -889,7 +958,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Driver Password / 4-Digit PIN *
+                    Password / PIN *
                   </label>
                   <button
                     type="button"
@@ -905,7 +974,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="relative">
                   <input
                     type={showPin ? 'text' : 'password'}
-                    inputMode="numeric"
                     required
                     autoFocus
                     value={loginPin}
@@ -913,8 +981,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       setLoginPin(e.target.value);
                       if (loginError) setLoginError('');
                     }}
-                    placeholder="Enter 4-Digit PIN"
-                    className="w-full h-12 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-4 pr-11 text-sm font-plate tracking-[0.2em] text-slate-900 dark:text-white placeholder:font-sans placeholder:tracking-normal placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
+                    placeholder="Enter Password or 4-Digit PIN"
+                    className="w-full h-12 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-4 pr-11 text-sm font-plate tracking-[0.15em] text-slate-900 dark:text-white placeholder:font-sans placeholder:tracking-normal placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
                   />
                   <button
                     type="button"
@@ -929,10 +997,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
               <button
                 type="submit"
-                className="w-full h-12 rounded-xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.99] text-[#090D16] font-extrabold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm"
+                disabled={isVerifyingPin}
+                className="w-full h-12 rounded-xl bg-[#FACC15] hover:bg-yellow-300 disabled:opacity-60 active:scale-[0.99] text-[#090D16] font-extrabold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm"
               >
-                <KeyRound className="w-4 h-4" />
-                <span>Submit</span>
+                {isVerifyingPin ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Verifying...</span>
+                  </>
+                ) : (
+                  <>
+                    <KeyRound className="w-4 h-4" />
+                    <span>Submit</span>
+                  </>
+                )}
               </button>
             </form>
           )}

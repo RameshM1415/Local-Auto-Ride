@@ -6,6 +6,7 @@ import {
   Crosshair,
   Database,
   Edit3,
+  Eye,
   KeyRound,
   Loader2,
   Plus,
@@ -13,10 +14,18 @@ import {
   ShieldCheck,
   Trash2,
   Upload,
+  UserPlus,
   X,
 } from 'lucide-react';
 import { isSupabaseConfigured, SUPABASE_SETUP_SQL } from '../lib/supabase';
-import { fetchAllDriverApplications } from '../services/driverApplicationService';
+import {
+  createVerificationAgent,
+  deleteVerificationAgent,
+  fetchAllDriverApplications,
+  fetchAllVerificationAgents,
+  sanitizeAgentSecret,
+  toggleVerificationAgentActive,
+} from '../services/driverApplicationService';
 import {
   createDriver,
   deleteDriver,
@@ -26,8 +35,14 @@ import {
   updateDriver,
   uploadVehiclePhoto,
 } from '../services/driverService';
-import type { Driver, VehicleType } from '../types/driver';
+import type {
+  Driver,
+  DriverApplication,
+  VehicleType,
+  VerificationAgent,
+} from '../types/driver';
 import { hasValidCoordinates, parseCoordinate } from '../utils/location';
+import { AdminDriverDetailsModal } from './AdminDriverDetailsModal';
 import { VehicleImage } from './VehicleImage';
 
 interface AdminDashboardModalProps {
@@ -37,7 +52,7 @@ interface AdminDashboardModalProps {
   onDriversChange: (updater: (prev: Driver[]) => Driver[]) => void;
 }
 
-type AdminTab = 'live' | 'pending' | 'add';
+type AdminTab = 'live' | 'pending' | 'add' | 'add-agent';
 
 export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   isOpen,
@@ -49,6 +64,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [editingDriver, setEditingDriver] = useState<Driver | null>(null);
+  const [detailsDriver, setDetailsDriver] = useState<Driver | null>(null);
   const [showSqlHelper, setShowSqlHelper] = useState(false);
   const [copiedSql, setCopiedSql] = useState(false);
 
@@ -81,29 +97,58 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [editPhotoPreview, setEditPhotoPreview] = useState('');
   const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [approverByPhone, setApproverByPhone] = useState<Record<string, string>>({});
+  const [applicationsByPhone, setApplicationsByPhone] = useState<Record<string, DriverApplication>>({});
+
+  // Verification Agents state (Owner "+ Add Agent" Tab)
+  const [agents, setAgents] = useState<VerificationAgent[]>([]);
+  const [isLoadingAgents, setIsLoadingAgents] = useState(false);
+  const [newAgentName, setNewAgentName] = useState('');
+  const [newAgentPhone, setNewAgentPhone] = useState('');
+  const [newAgentPin, setNewAgentPin] = useState('');
+  const [isCreatingAgent, setIsCreatingAgent] = useState(false);
+  const [agentError, setAgentError] = useState('');
+  const [agentSuccess, setAgentSuccess] = useState('');
+  const [busyAgentId, setBusyAgentId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
-    const loadApprovers = async () => {
+    setIsLoadingAgents(true);
+
+    const loadAdminExtras = async () => {
       try {
-        const apps = await fetchAllDriverApplications();
+        const [apps, loadedAgents] = await Promise.all([
+          fetchAllDriverApplications(),
+          fetchAllVerificationAgents(),
+        ]);
         if (cancelled) return;
+
         const map: Record<string, string> = {};
+        const appMap: Record<string, DriverApplication> = {};
         for (const app of apps) {
+          const clean = sanitizeMobileNumber(app.mobile_number);
+          if (clean && !appMap[clean]) {
+            appMap[clean] = app;
+          }
           if (app.status === 'approved' && app.approved_by) {
-            const clean = sanitizeMobileNumber(app.mobile_number);
             if (clean && !map[clean]) {
               map[clean] = app.approved_by;
             }
           }
         }
         setApproverByPhone(map);
+        setApplicationsByPhone(appMap);
+        setAgents(loadedAgents);
       } catch {
         // Ignore network issues
+      } finally {
+        if (!cancelled) {
+          setIsLoadingAgents(false);
+        }
       }
     };
-    void loadApprovers();
+
+    void loadAdminExtras();
     return () => {
       cancelled = true;
     };
@@ -146,6 +191,69 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     }
     setConfirmDeleteId(null);
     setBusyId(null);
+  };
+
+  const handleCreateAgent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAgentError('');
+    setAgentSuccess('');
+
+    const cleanName = newAgentName.trim();
+    const cleanPhone = sanitizeMobileNumber(newAgentPhone);
+    const cleanSecret = sanitizeAgentSecret(newAgentPin);
+
+    if (cleanName.length < 2) {
+      setAgentError('Kripya Agent ka poora naam daalein.');
+      return;
+    }
+    if (cleanPhone.length !== 10) {
+      setAgentError('Kripya 10 digit ka valid Agent Mobile Number daalein.');
+      return;
+    }
+    if (cleanSecret.length < 4) {
+      setAgentError('Agent Password / PIN kam se kam 4 characters ka hona chahiye.');
+      return;
+    }
+
+    setIsCreatingAgent(true);
+    try {
+      const created = await createVerificationAgent({
+        agent_name: cleanName,
+        agent_phone: cleanPhone,
+        agent_pin: cleanSecret,
+      });
+      setAgents((prev) => [created, ...prev.filter((a) => a.id !== created.id)]);
+      setNewAgentName('');
+      setNewAgentPhone('');
+      setNewAgentPin('');
+      setAgentSuccess(
+        `Agent "${created.agent_name}" (+91 ${created.agent_phone}) safaltapoorvak create ho gaye! Ab woh Driver Login se seedhe login kar sakte hain.`,
+      );
+    } catch {
+      setAgentError('Agent create karne mein samasya aayi. Kripya dubara try karein.');
+    } finally {
+      setIsCreatingAgent(false);
+    }
+  };
+
+  const handleToggleAgentStatus = async (agent: VerificationAgent) => {
+    setBusyAgentId(agent.id);
+    try {
+      const updated = await toggleVerificationAgentActive(agent);
+      setAgents((prev) => prev.map((a) => (a.id === agent.id ? updated : a)));
+    } finally {
+      setBusyAgentId(null);
+    }
+  };
+
+  const handleDeleteAgent = async (agentId: string) => {
+    setBusyAgentId(agentId);
+    try {
+      await deleteVerificationAgent(agentId);
+      setAgents((prev) => prev.filter((a) => a.id !== agentId));
+    } finally {
+      setBusyAgentId(null);
+    }
   };
 
   const captureCurrentLocation = (target: 'add' | 'edit') => {
@@ -417,32 +525,32 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
             </div>
           )}
 
-          {/* Admin Navigation Tabs */}
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+          {/* Admin Navigation Tabs (Clean 2x2 Grid on Mobile, 4 Columns on Desktop) */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <button
               type="button"
               onClick={() => setActiveTab('live')}
-              className={`min-h-[44px] px-4 rounded-xl text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              className={`min-h-[46px] px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                 activeTab === 'live'
-                  ? 'bg-[#FACC15] text-[#090D16]'
+                  ? 'bg-[#FACC15] text-[#090D16] shadow-xs'
                   : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
               }`}
             >
-              Live Drivers ({approvedDrivers.length})
+              <span className="truncate">Live Drivers ({approvedDrivers.length})</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('pending')}
-              className={`min-h-[44px] px-4 rounded-xl text-sm font-bold whitespace-nowrap shrink-0 flex items-center gap-2 transition-colors cursor-pointer ${
+              className={`min-h-[46px] px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                 activeTab === 'pending'
-                  ? 'bg-[#FACC15] text-[#090D16]'
+                  ? 'bg-[#FACC15] text-[#090D16] shadow-xs'
                   : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
               }`}
             >
-              <span>Pending Approvals</span>
+              <span className="truncate">Pending Approvals</span>
               <span
-                className={`px-2 py-0.5 rounded-md text-xs tabular-nums ${
+                className={`px-1.5 py-0.5 rounded-md text-[11px] tabular-nums shrink-0 ${
                   activeTab === 'pending'
                     ? 'bg-[#090D16] text-[#FACC15]'
                     : pendingDrivers.length > 0
@@ -457,14 +565,27 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('add')}
-              className={`min-h-[44px] px-4 rounded-xl text-sm font-bold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer ${
+              className={`min-h-[46px] px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                 activeTab === 'add'
-                  ? 'bg-[#FACC15] text-[#090D16]'
+                  ? 'bg-[#FACC15] text-[#090D16] shadow-xs'
                   : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
               }`}
             >
-              <Plus className="w-4 h-4" />
-              Add Vehicle
+              <Plus className="w-4 h-4 shrink-0" />
+              <span className="truncate">Add Vehicle</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('add-agent')}
+              className={`min-h-[46px] px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                activeTab === 'add-agent'
+                  ? 'bg-[#FACC15] text-[#090D16] shadow-xs'
+                  : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+              }`}
+            >
+              <UserPlus className="w-4 h-4 shrink-0" />
+              <span className="truncate">Add Agent ({agents.length})</span>
             </button>
           </div>
 
@@ -532,7 +653,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                       </div>
 
                       {/* Admin 1-Tap Controls */}
-                      <div className="flex items-center gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-slate-800/80">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-slate-800/80">
                         <button
                           type="button"
                           disabled={isBusy}
@@ -588,6 +709,16 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                             <Trash2 className="w-4 h-4" />
                           </button>
                         )}
+
+                        <button
+                          type="button"
+                          onClick={() => setDetailsDriver(driver)}
+                          aria-label={`View complete details for ${driver.driver_name}`}
+                          className="min-h-[42px] bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/15 dark:hover:bg-blue-500/25 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/35 rounded-xl px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <Eye className="w-3.5 h-3.5 shrink-0" />
+                          <span>Details</span>
+                        </button>
                       </div>
                     </div>
                   );
@@ -955,6 +1086,186 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
               </button>
             </form>
           )}
+
+          {/* TAB 4: + ADD AGENT (OWNER ONLY) */}
+          {activeTab === 'add-agent' && (
+            <div className="space-y-5">
+              <form
+                onSubmit={handleCreateAgent}
+                className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-xs dark:shadow-none p-5 space-y-4"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-[#FACC15]/15 text-amber-700 dark:text-[#FACC15] flex items-center justify-center shrink-0">
+                    <UserPlus className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                      Add New Agent
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Create Field Verification Agents — they can log in directly through &quot;Driver Login&quot; using their Mobile Number &amp; Password / PIN.
+                    </p>
+                  </div>
+                </div>
+
+                {agentError && (
+                  <div className="rounded-xl bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/35 px-4 py-3 text-xs sm:text-sm text-red-700 dark:text-red-200">
+                    {agentError}
+                  </div>
+                )}
+
+                {agentSuccess && (
+                  <div className="rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 px-4 py-3 text-xs sm:text-sm text-emerald-800 dark:text-emerald-200 flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{agentSuccess}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                      Agent Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={newAgentName}
+                      onChange={(e) => setNewAgentName(e.target.value)}
+                      placeholder="e.g. Rahul Verma"
+                      className="w-full h-12 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-4 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                      Agent Mobile Number *
+                    </label>
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
+                      required
+                      value={newAgentPhone}
+                      onChange={(e) => setNewAgentPhone(sanitizeMobileNumber(e.target.value))}
+                      placeholder="10 digit number"
+                      className="w-full h-12 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-4 text-sm font-plate text-slate-900 dark:text-white placeholder:font-sans focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                      Agent Password / PIN *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={newAgentPin}
+                      onChange={(e) => setNewAgentPin(e.target.value.slice(0, 24))}
+                      placeholder="e.g. 4321 or agent123"
+                      className="w-full h-12 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 px-4 text-sm font-plate text-slate-900 dark:text-white placeholder:font-sans focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15]"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isCreatingAgent}
+                  className="w-full h-12 rounded-xl bg-[#FACC15] hover:bg-yellow-300 disabled:opacity-60 text-[#090D16] font-extrabold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm"
+                >
+                  {isCreatingAgent ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Creating Agent...</span>
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="w-4 h-4 stroke-[2.4]" />
+                      <span>Submit &amp; Create Agent</span>
+                    </>
+                  )}
+                </button>
+              </form>
+
+              {/* Created Agents List */}
+              <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-xs dark:shadow-none overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Registered Verification Agents ({agents.length})
+                  </h4>
+                  {isLoadingAgents && (
+                    <Loader2 className="w-4 h-4 animate-spin text-amber-600 dark:text-[#FACC15]" />
+                  )}
+                </div>
+
+                {agents.length === 0 ? (
+                  <div className="p-8 text-center text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                    Abhi koi Verification Agent create nahi hua hai. Upar form se naya Agent add karein.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {agents.map((agent) => {
+                      const isAgentBusy = busyAgentId === agent.id;
+                      return (
+                        <div
+                          key={agent.id}
+                          className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <p className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
+                                {agent.agent_name}
+                              </p>
+                              <span
+                                className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                                  agent.is_active
+                                    ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30'
+                                    : 'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-500/30'
+                                }`}
+                              >
+                                {agent.is_active ? 'Active' : 'Inactive'}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
+                              <span className="font-plate font-bold">+91 {agent.agent_phone}</span>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-plate font-bold">
+                                <KeyRound className="w-3 h-3 text-amber-600 dark:text-[#FACC15]" />
+                                PIN: {agent.agent_pin}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              disabled={isAgentBusy}
+                              onClick={() => void handleToggleAgentStatus(agent)}
+                              className={`min-h-[40px] px-3.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                                agent.is_active
+                                  ? 'bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/35 text-amber-800 dark:text-amber-200'
+                                  : 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/35 text-emerald-800 dark:text-emerald-200'
+                              }`}
+                            >
+                              {agent.is_active ? 'Set Inactive' : 'Set Active'}
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={isAgentBusy}
+                              onClick={() => void handleDeleteAgent(agent.id)}
+                              aria-label={`Delete agent ${agent.agent_name}`}
+                              className="min-h-[40px] min-w-[40px] rounded-xl bg-red-50 hover:bg-red-100 dark:bg-red-500/15 text-red-600 dark:text-red-400 flex items-center justify-center transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -1223,6 +1534,22 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
           </form>
         </div>
       )}
+
+      {/* Complete A-to-Z Driver Details Sub-Modal */}
+      <AdminDriverDetailsModal
+        driver={detailsDriver}
+        initialApplication={
+          detailsDriver
+            ? applicationsByPhone[sanitizeMobileNumber(detailsDriver.mobile_number)] ?? null
+            : null
+        }
+        fallbackApprover={
+          detailsDriver
+            ? approverByPhone[sanitizeMobileNumber(detailsDriver.mobile_number)]
+            : undefined
+        }
+        onClose={() => setDetailsDriver(null)}
+      />
     </div>
   );
 };

@@ -591,7 +591,7 @@ export const VerificationPortalModal: React.FC<VerificationPortalModalProps> = (
 
     const cleanName = newAgentName.trim();
     const cleanPhone = sanitizeMobileNumber(newAgentPhone);
-    const cleanPin = sanitizeDriverPin(newAgentPin);
+    const cleanPin = newAgentPin.trim().slice(0, 24);
 
     if (cleanName.length < 2) {
       setAgentFormError('Agent ka naam daalein.');
@@ -601,8 +601,8 @@ export const VerificationPortalModal: React.FC<VerificationPortalModalProps> = (
       setAgentFormError('Agent ka 10-digit mobile number daalein.');
       return;
     }
-    if (cleanPin.length !== 4) {
-      setAgentFormError('Agent ka 4-digit PIN daalein.');
+    if (cleanPin.length < 4) {
+      setAgentFormError('Agent Password / PIN kam se kam 4 characters ka daalein.');
       return;
     }
 
@@ -862,21 +862,20 @@ export const VerificationPortalModal: React.FC<VerificationPortalModalProps> = (
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                        4-Digit Agent PIN *
+                        Agent Password / PIN *
                       </label>
                       <div className="relative">
                         <input
                           type={showPin ? 'text' : 'password'}
-                          inputMode="numeric"
-                          maxLength={4}
+                          maxLength={24}
                           required
                           value={agentPinInput}
                           onChange={(e) => {
-                            setAgentPinInput(sanitizeDriverPin(e.target.value));
+                            setAgentPinInput(e.target.value.slice(0, 24));
                             if (loginError) setLoginError('');
                           }}
-                          placeholder="4 digit PIN"
-                          className="w-full h-12 rounded-xl bg-[#F4F7FB] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-slate-800 px-4 pr-11 text-sm font-plate tracking-[0.25em] text-[#0F172A] dark:text-white placeholder:font-sans placeholder:tracking-normal focus:outline-none focus:border-blue-500 dark:focus:border-[#FACC15]"
+                          placeholder="Enter Password or PIN"
+                          className="w-full h-12 rounded-xl bg-[#F4F7FB] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-slate-800 px-4 pr-11 text-sm font-plate tracking-[0.15em] text-[#0F172A] dark:text-white placeholder:font-sans placeholder:tracking-normal focus:outline-none focus:border-blue-500 dark:focus:border-[#FACC15]"
                         />
                         <button
                           type="button"
@@ -1463,13 +1462,12 @@ export const VerificationPortalModal: React.FC<VerificationPortalModalProps> = (
                         className="h-11 rounded-xl bg-[#F4F7FB] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-slate-800 px-3.5 text-sm font-plate text-[#0F172A] dark:text-white placeholder:font-sans focus:outline-none focus:border-blue-500"
                       />
                       <input
-                        type="tel"
-                        inputMode="numeric"
-                        maxLength={4}
+                        type="text"
+                        maxLength={24}
                         required
                         value={newAgentPin}
-                        onChange={(e) => setNewAgentPin(sanitizeDriverPin(e.target.value))}
-                        placeholder="4-Digit PIN"
+                        onChange={(e) => setNewAgentPin(e.target.value.slice(0, 24))}
+                        placeholder="Password / PIN"
                         className="h-11 rounded-xl bg-[#F4F7FB] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-slate-800 px-3.5 text-sm font-plate text-[#0F172A] dark:text-white placeholder:font-sans focus:outline-none focus:border-blue-500"
                       />
                     </div>

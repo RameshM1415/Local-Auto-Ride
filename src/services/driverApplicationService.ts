@@ -610,15 +610,52 @@ export async function rejectDriverApplication(
 // FIELD VERIFICATION AGENTS (Supabase `verification_agents` + Local Cache)
 // =========================================================================
 
+export const LOGGED_IN_AGENT_STORAGE_KEY = 'loggedInAgent';
+
+export function sanitizeAgentSecret(input: string): string {
+  return input.trim().slice(0, 24);
+}
+
 function normalizeAgentRow(raw: Record<string, unknown>): VerificationAgent {
   return {
     id: String(raw.id ?? `agent-${Date.now()}`),
     agent_name: String(raw.agent_name ?? ''),
     agent_phone: sanitizeMobileNumber(String(raw.agent_phone ?? '')),
-    agent_pin: sanitizeDriverPin(String(raw.agent_pin ?? '')),
+    agent_pin: sanitizeAgentSecret(String(raw.agent_pin ?? '')),
     is_active: Boolean(raw.is_active ?? true),
     created_at: String(raw.created_at ?? new Date().toISOString()),
   };
+}
+
+export function getStoredLoggedInAgent(): VerificationAgent | null {
+  try {
+    const raw = window.localStorage.getItem(LOGGED_IN_AGENT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object' || !parsed.agent_name || !parsed.agent_phone) {
+      return null;
+    }
+    const normalized = normalizeAgentRow(parsed);
+    return normalized.is_active ? normalized : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLoggedInAgent(agent: VerificationAgent): void {
+  try {
+    window.localStorage.setItem(LOGGED_IN_AGENT_STORAGE_KEY, JSON.stringify(agent));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearLoggedInAgent(): void {
+  try {
+    window.localStorage.removeItem(LOGGED_IN_AGENT_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 function readLocalAgents(): VerificationAgent[] {
@@ -662,6 +699,36 @@ export async function fetchAllVerificationAgents(): Promise<VerificationAgent[]>
   return readLocalAgents();
 }
 
+export async function findVerificationAgentByPhone(
+  phoneInput: string,
+): Promise<VerificationAgent | null> {
+  const cleanPhone = sanitizeMobileNumber(phoneInput);
+  if (cleanPhone.length !== 10) return null;
+
+  if (supabase && isSupabaseConfigured) {
+    try {
+      const variants = [cleanPhone, `91${cleanPhone}`, `+91${cleanPhone}`];
+      const { data, error } = await supabase
+        .from(VERIFICATION_AGENTS_TABLE)
+        .select('*')
+        .in('agent_phone', variants)
+        .order('created_at', { ascending: false })
+        .limit(1);
+
+      if (!error && Array.isArray(data) && data.length > 0) {
+        return normalizeAgentRow(data[0] as Record<string, unknown>);
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+
+  const localAgents = readLocalAgents();
+  return (
+    localAgents.find((a) => sanitizeMobileNumber(a.agent_phone) === cleanPhone) ?? null
+  );
+}
+
 export async function createVerificationAgent(input: {
   agent_name: string;
   agent_phone: string;
@@ -670,7 +737,7 @@ export async function createVerificationAgent(input: {
   const payload = {
     agent_name: input.agent_name.trim(),
     agent_phone: sanitizeMobileNumber(input.agent_phone),
-    agent_pin: sanitizeDriverPin(input.agent_pin),
+    agent_pin: sanitizeAgentSecret(input.agent_pin),
     is_active: true,
   };
 
@@ -749,17 +816,50 @@ export async function authenticateVerificationAgent(
   pinInput: string,
 ): Promise<{ agent: VerificationAgent | null; error: string }> {
   const cleanPhone = sanitizeMobileNumber(phoneInput);
-  const cleanPin = sanitizeDriverPin(pinInput);
+  const cleanSecret = sanitizeAgentSecret(pinInput);
 
   if (cleanPhone.length !== 10) {
     return { agent: null, error: 'Kripya 10 digit ka Agent Mobile Number daalein.' };
   }
-  if (cleanPin.length !== 4) {
-    return { agent: null, error: 'Kripya 4 digit ka Agent PIN daalein.' };
+  if (cleanSecret.length < 4) {
+    return { agent: null, error: 'Kripya kam se kam 4 character ka Password / PIN daalein.' };
   }
 
-  const agents = await fetchAllVerificationAgents();
-  const matched = agents.find((a) => sanitizeMobileNumber(a.agent_phone) === cleanPhone);
+  // First try direct query in Supabase `verification_agents`
+  let matched: VerificationAgent | null = null;
+  if (supabase && isSupabaseConfigured) {
+    try {
+      const variants = [cleanPhone, `91${cleanPhone}`, `+91${cleanPhone}`];
+      const { data, error } = await supabase
+        .from(VERIFICATION_AGENTS_TABLE)
+        .select('*')
+        .in('agent_phone', variants)
+        .order('created_at', { ascending: false });
+
+      if (!error && Array.isArray(data) && data.length > 0) {
+        const normalizedList = data.map((row) => normalizeAgentRow(row as Record<string, unknown>));
+        matched =
+          normalizedList.find(
+            (a) => a.is_active && sanitizeAgentSecret(a.agent_pin) === cleanSecret,
+          ) ?? normalizedList[0];
+      }
+    } catch {
+      // Fallback to fetchAllVerificationAgents below
+    }
+  }
+
+  if (!matched) {
+    const agents = await fetchAllVerificationAgents();
+    matched =
+      agents.find(
+        (a) =>
+          sanitizeMobileNumber(a.agent_phone) === cleanPhone &&
+          a.is_active &&
+          sanitizeAgentSecret(a.agent_pin) === cleanSecret,
+      ) ??
+      agents.find((a) => sanitizeMobileNumber(a.agent_phone) === cleanPhone) ??
+      null;
+  }
 
   if (!matched) {
     return { agent: null, error: 'Yeh mobile number Verification Agent list mein nahi hai.' };
@@ -772,8 +872,8 @@ export async function authenticateVerificationAgent(
     };
   }
 
-  if (sanitizeDriverPin(matched.agent_pin) !== cleanPin) {
-    return { agent: null, error: 'Galat Agent PIN! Kripya sahi 4-digit PIN daalein.' };
+  if (sanitizeAgentSecret(matched.agent_pin) !== cleanSecret) {
+    return { agent: null, error: 'Galat Agent Password / PIN! Kripya sahi PIN daalein.' };
   }
 
   return { agent: matched, error: '' };
