@@ -3,8 +3,9 @@ import {
   CarFront,
   CheckCircle2,
   Clock,
+  Headphones,
   Home,
-  KeyRound,
+  Loader2,
   MapPin,
   Moon,
   Navigation,
@@ -31,8 +32,9 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
 import { RideHistoryModal } from './components/RideHistoryModal';
 import { SettingsModal } from './components/SettingsModal';
+import { SupportCareModal } from './components/SupportCareModal';
 import { useTheme } from './hooks/useTheme';
-import { clearLocalAppCache, fetchAllDrivers } from './services/driverService';
+import { clearLocalAppCache, fetchAllDrivers, updateDriver } from './services/driverService';
 import {
   AUTO_EXPIRE_DISTANCE_METERS,
   calculateDistanceMeters,
@@ -162,8 +164,10 @@ export default function App() {
   const [activeDriverBooking, setActiveDriverBooking] = useState<RideBooking | null>(null);
   const [driverExpiredMessage, setDriverExpiredMessage] = useState('');
 
-  // Other Modals
+  // Other Modals & Driver Header Duty Toggle
   const [isDriverRideOtpOpen, setIsDriverRideOtpOpen] = useState(false);
+  const [isTogglingHeaderDuty, setIsTogglingHeaderDuty] = useState(false);
+  const [isSupportCareOpen, setIsSupportCareOpen] = useState(false);
   const [isRideHistoryOpen, setIsRideHistoryOpen] = useState(false);
   const [rideHistoryList, setRideHistoryList] = useState<RideBooking[]>([]);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -285,6 +289,36 @@ export default function App() {
       // Ignore storage errors
     }
   }, []);
+
+  const handleHeaderDutyToggle = useCallback(async () => {
+    if (!loggedInDriver || isTogglingHeaderDuty) return;
+    const driverId = loggedInDriver.id;
+    const prevAvailable = loggedInDriver.is_available;
+    const nextAvailable = !prevAvailable;
+
+    setIsTogglingHeaderDuty(true);
+    // Optimistic UI update so header pill, driver cards, and Driver Dashboard stay instantly synced
+    setDrivers((prev) =>
+      prev.map((d) => (d.id === driverId ? { ...d, is_available: nextAvailable } : d)),
+    );
+
+    try {
+      const updated = await updateDriver(driverId, { is_available: nextAvailable });
+      if (updated) {
+        setDrivers((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+      } else {
+        setDrivers((prev) =>
+          prev.map((d) => (d.id === driverId ? { ...d, is_available: prevAvailable } : d)),
+        );
+      }
+    } catch {
+      setDrivers((prev) =>
+        prev.map((d) => (d.id === driverId ? { ...d, is_available: prevAvailable } : d)),
+      );
+    } finally {
+      setIsTogglingHeaderDuty(false);
+    }
+  }, [loggedInDriver, isTogglingHeaderDuty]);
 
   useEffect(() => {
     userCoordsRef.current = userCoords;
@@ -859,7 +893,7 @@ export default function App() {
             </div>
           </button>
 
-          {/* Right Actions: 3 Circular Icon Buttons (Dark/Light, Refresh, Settings) */}
+          {/* Right Actions: Theme Toggle + Refresh + Role-Based Toggle (Online/Offline for Driver, Settings for Customer) */}
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
@@ -883,15 +917,60 @@ export default function App() {
               />
             </button>
 
-            <button
-              type="button"
-              onClick={() => setIsSettingsOpen(true)}
-              aria-label="Open Settings and Driver Portal"
-              title="Settings"
-              className="w-10 h-10 rounded-full bg-[#F4F7FB] hover:bg-slate-200/80 dark:bg-[#111827] dark:hover:bg-slate-800 border border-[#E2E8F0] dark:border-slate-800 text-[#0F172A] dark:text-slate-200 hover:text-blue-600 dark:hover:text-[#FACC15] flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
+            {loggedInDriver ? (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={loggedInDriver.is_available}
+                aria-label={
+                  loggedInDriver.is_available
+                    ? 'Duty status Online. Tap to go Offline.'
+                    : 'Duty status Offline. Tap to go Online.'
+                }
+                title={loggedInDriver.is_available ? 'Online (Tap to go Offline)' : 'Offline (Tap to go Online)'}
+                disabled={isTogglingHeaderDuty}
+                onClick={() => {
+                  void handleHeaderDutyToggle();
+                }}
+                className={`h-10 rounded-full p-1 inline-flex items-center gap-1.5 font-extrabold text-xs transition-all duration-200 shadow-sm active:scale-[0.97] cursor-pointer disabled:opacity-75 whitespace-nowrap shrink-0 ${
+                  loggedInDriver.is_available
+                    ? 'bg-[#16A34A] hover:bg-[#15803D] text-white pl-3 pr-1'
+                    : 'bg-red-600 hover:bg-red-500 text-white pl-1 pr-3 flex-row-reverse'
+                }`}
+              >
+                <span className="leading-none tracking-tight">
+                  {loggedInDriver.is_available ? 'Online' : 'Offline'}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="w-8 h-8 rounded-full bg-white shadow-sm flex items-center justify-center shrink-0"
+                >
+                  {isTogglingHeaderDuty ? (
+                    <Loader2
+                      className={`w-3.5 h-3.5 animate-spin ${
+                        loggedInDriver.is_available ? 'text-[#16A34A]' : 'text-red-600'
+                      }`}
+                    />
+                  ) : (
+                    <span
+                      className={`w-2.5 h-2.5 rounded-full ${
+                        loggedInDriver.is_available ? 'bg-[#16A34A]' : 'bg-red-600'
+                      }`}
+                    />
+                  )}
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsSettingsOpen(true)}
+                aria-label="Open Settings and Driver Portal"
+                title="Settings"
+                className="w-10 h-10 rounded-full bg-[#F4F7FB] hover:bg-slate-200/80 dark:bg-[#111827] dark:hover:bg-slate-800 border border-[#E2E8F0] dark:border-slate-800 text-[#0F172A] dark:text-slate-200 hover:text-blue-600 dark:hover:text-[#FACC15] flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -1110,13 +1189,11 @@ export default function App() {
       ) : (
         <button
           type="button"
-          onClick={() => {
-            void triggerGeneratePickupOtp(null);
-          }}
+          onClick={() => setIsSupportCareOpen(true)}
           className="fixed bottom-20 right-4 sm:right-6 z-30 h-12 px-5 rounded-full bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.97] text-[#0F172A] font-extrabold text-sm flex items-center gap-2 shadow-lg shadow-slate-900/15 dark:shadow-black/60 border border-yellow-400/80 dark:border-yellow-200/60 transition-all cursor-pointer whitespace-nowrap"
         >
-          <KeyRound className="w-4 h-4 stroke-[2.5]" />
-          <span>Generate OTP</span>
+          <Headphones className="w-4 h-4 stroke-[2.5]" />
+          <span>Support Care</span>
         </button>
       )}
 
@@ -1189,6 +1266,13 @@ export default function App() {
 
       {/* Offline Toast Indicator */}
       <OfflineIndicator />
+
+      {/* Customer Support Care & Safety Modal */}
+      <SupportCareModal
+        isOpen={isSupportCareOpen}
+        onClose={() => setIsSupportCareOpen(false)}
+        onOpenPrivacyPolicy={() => setIsPrivacyOpen(true)}
+      />
 
       {/* Ride History Modal (Bottom Nav History Tab) */}
       <RideHistoryModal

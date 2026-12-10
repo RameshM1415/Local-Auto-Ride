@@ -180,8 +180,8 @@ export const CustomerActiveRideModal: React.FC<CustomerActiveRideModalProps> = (
                 Abhi Koi Active Ride Nahi Hai
               </h3>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-                Nayi ride ke liye home screen par &quot;Generate OTP&quot; ya kisi driver par Call /
-                WhatsApp click karein.
+                Nayi ride ke liye home screen par kisi bhi driver card par &quot;Book Ride&quot;,
+                Call ya WhatsApp click karein.
               </p>
               <button
                 type="button"
