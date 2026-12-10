@@ -3,7 +3,6 @@ import {
   AlertCircle,
   CheckCircle2,
   ExternalLink,
-  Flag,
   KeyRound,
   Loader2,
   MapPin,
@@ -11,6 +10,7 @@ import {
   Radio,
   RotateCcw,
   X,
+  XCircle,
 } from 'lucide-react';
 import {
   acceptRideBookingByPin,
@@ -146,8 +146,8 @@ export const DriverRideOtpModal: React.FC<DriverRideOtpModalProps> = ({
   const formattedDistance =
     distanceMeters !== null
       ? distanceMeters >= 1000
-        ? `${(distanceMeters / 1000).toFixed(2)} km door`
-        : `${distanceMeters} m door`
+        ? `${(distanceMeters / 1000).toFixed(2)} km away`
+        : `${distanceMeters} m away`
       : 'Live GPS sync active';
 
   const navigationUrl = hasActiveAccepted
@@ -210,10 +210,10 @@ export const DriverRideOtpModal: React.FC<DriverRideOtpModalProps> = ({
             </div>
             <div>
               <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
-                {expiredMessage}
+                {expiredMessage || 'OTP Expire'}
               </h3>
               <p className="mt-1 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-                Live GPS tracking band ho gayi hai aur purana OTP expire ho chuka hai.
+                Live GPS tracking has stopped and the previous OTP is now expired.
               </p>
             </div>
             <div className="grid grid-cols-2 gap-2.5 pt-1">
@@ -240,9 +240,8 @@ export const DriverRideOtpModal: React.FC<DriverRideOtpModalProps> = ({
         ) : !hasActiveAccepted ? (
           <form onSubmit={handleSubmitOtp} className="p-5 space-y-4">
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-              Customer se mila <strong>4-Digit Pickup OTP</strong> daalein. Submit karte hi
-              customer ke phone par Incoming Ride Alert jayega aur aapka Google Maps navigation
-              shuru hoga.
+              Enter the customer&apos;s <strong>4-Digit Pickup OTP</strong>. Submitting will alert
+              the customer and start Google Maps pickup navigation.
             </p>
 
             {error && (
@@ -316,8 +315,8 @@ export const DriverRideOtpModal: React.FC<DriverRideOtpModalProps> = ({
                     {activeBooking.customer_lat.toFixed(6)}, {activeBooking.customer_lng.toFixed(6)}
                   </p>
                   <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                    OTP Time: {formatCreatedTime(activeBooking.created_at)} · 5 min suraksha window
-                    ke baad 10m par auto-complete
+                    OTP Time: {formatCreatedTime(activeBooking.created_at)} · Auto-completes within
+                    10m after 5-min protection window
                   </p>
                 </div>
               </div>
@@ -339,17 +338,17 @@ export const DriverRideOtpModal: React.FC<DriverRideOtpModalProps> = ({
                 type="button"
                 disabled={isCompleting}
                 onClick={handleCompleteClick}
-                className="w-full h-12 rounded-xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.99] text-[#090D16] font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60 shadow-xs"
+                className="w-full py-3.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 active:scale-[0.98] text-white font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60 shadow-lg shadow-red-600/25"
               >
                 {isCompleting ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Updating Ride Status...</span>
+                    <span>Cancelling...</span>
                   </>
                 ) : (
                   <>
-                    <Flag className="w-4 h-4 stroke-[2.4]" />
-                    <span>Ride Shuru / Complete Ride</span>
+                    <XCircle className="w-4 h-4 stroke-[2.4]" />
+                    <span>Cancel</span>
                   </>
                 )}
               </button>

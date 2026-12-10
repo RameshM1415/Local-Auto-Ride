@@ -81,7 +81,7 @@ export const IncomingRideCallOverlay: React.FC<IncomingRideCallOverlayProps> = (
         <div className="mt-6 space-y-2 w-full">
           <div className="inline-flex items-center gap-1.5 text-emerald-400 text-xs font-bold">
             <ShieldCheck className="w-4 h-4" />
-            <span>Verified Driver Aa Rahe Hain</span>
+            <span>Verified Driver On The Way</span>
           </div>
 
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">

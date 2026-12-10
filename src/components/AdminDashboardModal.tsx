@@ -498,7 +498,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   onClick={() => setShowSqlHelper((prev) => !prev)}
                   className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold text-amber-700 dark:text-[#FACC15] cursor-pointer"
                 >
-                  {showSqlHelper ? 'Hide SQL' : 'Supabase Table SQL Dekhein'}
+                  {showSqlHelper ? 'Hide SQL' : 'View Supabase SQL'}
                 </button>
               </div>
               {showSqlHelper && (
@@ -734,10 +734,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-8 text-center">
                   <CheckCircle2 className="w-10 h-10 text-emerald-600 dark:text-emerald-400 mx-auto" />
                   <p className="mt-3 text-sm font-semibold text-slate-900 dark:text-white">
-                    Koi Pending Request Nahi Hai
+                    No Pending Requests
                   </p>
                   <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    Naye driver jab "+ Driver Judein" se register karenge toh unki request yahan dikhegi.
+                    New driver joining applications awaiting approval will appear here.
                   </p>
                 </div>
               ) : (
@@ -818,10 +818,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
             >
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Direct Naya Auto / Toto Add Karein (Auto-Approved)
+                  Add New Auto / Toto (Auto-Approved)
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Admin dwara joda gaya driver seedha live directory me dikhega.
+                  Vehicles added by Admin appear immediately in the live directory.
                 </p>
               </div>
 
@@ -1499,7 +1499,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   />
                 </div>
                 <span className="text-xs font-semibold text-amber-700 dark:text-[#FACC15]">
-                  Nayi Photo Upload Karein
+                  Upload New Photo
                 </span>
                 <input
                   type="file"

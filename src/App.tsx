@@ -82,9 +82,8 @@ import {
 } from './utils/rideAlerts';
 
 const DRIVER_SESSION_STORAGE_KEY = 'local_auto_ride_driver_session_id';
-const RIDE_EXPIRED_MESSAGE = 'Ride Shuru / OTP Expire Ho Gaya';
-const PENDING_OTP_EXPIRED_MESSAGE =
-  'OTP 30 minute baad expire ho gaya. Nayi ride ke liye naya OTP banayein.';
+const RIDE_EXPIRED_MESSAGE = 'OTP Expire';
+const PENDING_OTP_EXPIRED_MESSAGE = 'OTP Expire';
 
 interface AccurateGpsReading extends Coordinates {
   accuracy: number;
@@ -1145,18 +1144,18 @@ export default function App() {
               <Search className="w-6 h-6 text-amber-600 dark:text-[#FACC15]" />
             </div>
             <h2 className="mt-4 text-lg font-extrabold text-[#0F172A] dark:text-white">
-              Koi Auto ya Toto Nahi Mila
+              No Vehicles Found
             </h2>
             <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
-              Is search ya filter ke liye abhi koi driver nahi dikh raha. Dusra stand naam try karein
-              ya sabhi vehicles dekhein.
+              No matching drivers found for this search or filter. Try another stand name or view
+              all vehicles.
             </p>
             <button
               type="button"
               onClick={handleResetFilters}
               className="mt-5 h-11 px-5 rounded-full bg-[#FACC15] hover:bg-yellow-300 text-[#0F172A] font-bold text-sm transition-colors cursor-pointer shadow-xs"
             >
-              Sabhi Auto &amp; Toto Dekhein
+              View All Vehicles
             </button>
           </div>
         ) : (
@@ -1414,7 +1413,7 @@ export default function App() {
               ? `${activeCustomerBooking.driver_name || 'Driver'} (${activeCustomerBooking.driver_vehicle_number || ''}) · Tap to track`
               : activeCustomerBooking && activeCustomerBooking.status === 'pending'
                 ? `Pickup OTP #${activeCustomerBooking.ride_pin} · Waiting for driver`
-                : 'Apni live ride status aur driver location dekhein'
+                : 'Track active ride & driver location'
         }
         initialDriverLoginPhone={prefillDriverLoginPhone}
         onConsumePrefillPhone={() => setPrefillDriverLoginPhone('')}

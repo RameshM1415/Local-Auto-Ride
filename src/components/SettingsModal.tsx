@@ -841,7 +841,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className="w-full h-13 rounded-2xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 active:scale-[0.99] text-white dark:text-[#090D16] font-extrabold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm border border-slate-800 dark:border-slate-200"
                   >
                     <UserPlus className="w-4 h-4 stroke-[2.4]" />
-                    <span>New Driver Joining / Apply Karein</span>
+                    <span>Joining / Apply</span>
                   </button>
                 )}
               </div>

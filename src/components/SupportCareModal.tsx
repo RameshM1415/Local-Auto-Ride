@@ -87,8 +87,7 @@ export const SupportCareModal: React.FC<SupportCareModalProps> = ({
                   Emergency Police Help (24×7)
                 </h3>
                 <p className="mt-0.5 text-xs text-red-700 dark:text-red-300 leading-relaxed">
-                  Kisi bhi aapatkalin sthiti (emergency) mein turant 112 par police sahayata ke
-                  liye call karein.
+                  In any emergency, call 112 immediately for 24×7 police assistance.
                 </p>
               </div>
             </div>
@@ -110,7 +109,7 @@ export const SupportCareModal: React.FC<SupportCareModalProps> = ({
                   Local Auto Ride Helpdesk
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Driver complaint, booking madad ya feedback ke liye sampark karein
+                  Contact us for trip help, driver feedback, or support
                 </p>
               </div>
             </div>
@@ -166,7 +165,7 @@ export const SupportCareModal: React.FC<SupportCareModalProps> = ({
                 }}
                 className="text-xs font-bold text-blue-600 dark:text-[#FACC15] hover:underline cursor-pointer"
               >
-                Privacy &amp; Safety Policy Padhein →
+                View Privacy &amp; Safety Policy →
               </button>
             </div>
           </div>

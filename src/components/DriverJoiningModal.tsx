@@ -341,7 +341,7 @@ export const DriverJoiningModal: React.FC<DriverJoiningModalProps> = ({
               }`}
             >
               <UserPlus className="w-4 h-4" />
-              <span>{isLockedPending ? 'My Request' : 'Apply Karein'}</span>
+              <span>{isLockedPending ? 'My Request' : 'Apply Now'}</span>
             </button>
 
             <button
@@ -375,7 +375,7 @@ export const DriverJoiningModal: React.FC<DriverJoiningModalProps> = ({
               className="rounded-2xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-slate-800 shadow-sm p-4 space-y-3"
             >
               <label className="block text-xs font-bold text-[#0F172A] dark:text-white">
-                Apna Registered Mobile Number Daal Kar Live Status Check Karein
+                Enter Registered Mobile Number to Check Approval Status
               </label>
               <div className="flex items-center gap-2">
                 <div className="relative flex-1">
@@ -461,17 +461,17 @@ export const DriverJoiningModal: React.FC<DriverJoiningModalProps> = ({
                       }`}
                     >
                       {isApproved
-                        ? 'Approved — Ab Driver Login Karein'
+                        ? 'Approved — Ready for Driver Login'
                         : isRejected
                           ? 'Application Rejected'
-                          : '⏳ Request Wait (Approval Pending)'}
+                          : 'Request Wait (Approval Pending)'}
                     </h3>
                     <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
                       {isApproved
-                        ? 'Aapka verification poora ho chuka hai aur aap live directory mein jud gaye hain!'
+                        ? 'Your verification is complete and your profile is now live.'
                         : isRejected
-                          ? 'Verification mein kami ke karan request reject hui hai. Sahi photo ke saath dubara apply karein.'
-                          : 'Admin / Field Agent WhatsApp Video Call ya Phone se verify karke approve karenge.'}
+                          ? 'Your request was rejected during verification. Please re-apply with clear photos.'
+                          : 'Our Admin or Field Agent will verify via call or WhatsApp video call to approve.'}
                     </p>
                   </div>
                 </div>
@@ -574,7 +574,7 @@ export const DriverJoiningModal: React.FC<DriverJoiningModalProps> = ({
                       <div className="flex items-center gap-2 min-w-0">
                         <KeyRound className="w-4 h-4 text-[#16A34A] dark:text-emerald-400 shrink-0" />
                         <span className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">
-                          Aapka 4-Digit Driver Login PIN:
+                          Your 4-Digit Driver Login PIN:
                         </span>
                       </div>
                       <span className="font-plate text-base font-extrabold tracking-widest px-3 py-1 rounded-lg bg-white dark:bg-[#090D16] text-[#16A34A] dark:text-[#FACC15] border border-emerald-200 dark:border-emerald-500/30">
@@ -589,7 +589,7 @@ export const DriverJoiningModal: React.FC<DriverJoiningModalProps> = ({
                       className="w-full h-12 rounded-xl bg-[#16A34A] hover:bg-[#15803D] active:scale-[0.99] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
                     >
                       <LogIn className="w-4 h-4 stroke-[2.4]" />
-                      <span>Ab Driver Login Karein</span>
+                      <span>Driver Login</span>
                     </button>
                   </div>
                 ) : isLockedPending ? (
@@ -598,7 +598,7 @@ export const DriverJoiningModal: React.FC<DriverJoiningModalProps> = ({
                       aria-disabled="true"
                       className="w-full h-12 rounded-xl bg-amber-100 dark:bg-amber-500/20 border border-amber-300 dark:border-amber-500/40 text-amber-950 dark:text-amber-200 font-extrabold text-sm flex items-center justify-center gap-2 select-none"
                     >
-                      <span>⏳ Request Wait (Approval Pending)</span>
+                      <span>Request Wait (Approval Pending)</span>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
@@ -631,7 +631,7 @@ export const DriverJoiningModal: React.FC<DriverJoiningModalProps> = ({
                     className="w-full h-12 rounded-xl bg-[#FACC15] hover:bg-yellow-300 text-[#0F172A] font-extrabold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
                     <UserPlus className="w-4 h-4 stroke-[2.4]" />
-                    <span>Dubara Apply Karein</span>
+                    <span>Apply Again</span>
                   </button>
                 )}
               </div>
@@ -841,10 +841,10 @@ export const DriverJoiningModal: React.FC<DriverJoiningModalProps> = ({
                           <Camera className="w-5 h-5" />
                         </div>
                         <span className="text-xs font-bold text-[#0F172A] dark:text-white">
-                          Self Photo Upload Karein
+                          Upload Self Photo
                         </span>
                         <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                          Saaf chehra dikhna chahiye
+                          Face must be clearly visible
                         </span>
                       </div>
                     )}
@@ -857,10 +857,10 @@ export const DriverJoiningModal: React.FC<DriverJoiningModalProps> = ({
                   </label>
                 </div>
 
-                {/* Gaadi (Vehicle) Photo */}
+                {/* Vehicle Photo */}
                 <div className="space-y-2">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                    Gaadi (Vehicle) Photo *
+                    Vehicle Photo *
                   </label>
                   <label className="block relative aspect-[4/3] rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500 dark:hover:border-[#FACC15] bg-[#F4F7FB] dark:bg-[#090D16] overflow-hidden cursor-pointer transition-colors">
                     {vehiclePhotoPreview ? (
@@ -880,10 +880,10 @@ export const DriverJoiningModal: React.FC<DriverJoiningModalProps> = ({
                           <CarFront className="w-5 h-5" />
                         </div>
                         <span className="text-xs font-bold text-[#0F172A] dark:text-white">
-                          Gaadi Photo Upload Karein
+                          Upload Vehicle Photo
                         </span>
                         <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                          Number plate saaf dikhna chahiye
+                          Number plate must be clearly visible
                         </span>
                       </div>
                     )}

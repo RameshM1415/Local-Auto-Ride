@@ -93,7 +93,7 @@ export const CustomerOtpModal: React.FC<CustomerOtpModalProps> = ({
               <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                 {contactedDriver
                   ? `For ${contactedDriver.driver_name} (${contactedDriver.vehicle_number})`
-                  : 'Apne live pickup location ka OTP'}
+                  : 'Live pickup location OTP'}
               </p>
             </div>
           </div>
@@ -117,10 +117,10 @@ export const CustomerOtpModal: React.FC<CustomerOtpModalProps> = ({
               </div>
               <div>
                 <p className="text-sm font-bold text-slate-900 dark:text-white">
-                  Aapka Pickup OTP ban raha hai...
+                  Generating Pickup OTP...
                 </p>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  GPS location capture karke safe 4-digit OTP generate kiya ja raha hai.
+                  Capturing your GPS location to create a secure 4-digit OTP.
                 </p>
               </div>
             </div>
@@ -163,8 +163,8 @@ export const CustomerOtpModal: React.FC<CustomerOtpModalProps> = ({
                 </div>
 
                 <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-                  Apne driver ko call ya WhatsApp par yeh 4-digit OTP batayein taaki woh seedha
-                  aapke location par pahunch sake
+                  Share this 4-digit OTP with your driver via Call or WhatsApp so they can navigate
+                  directly to your pickup location.
                 </p>
               </div>
 

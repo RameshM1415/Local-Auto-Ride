@@ -58,7 +58,7 @@ export const RideHistoryModal: React.FC<RideHistoryModalProps> = ({
                 Ride History
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                Aapki recent Local Auto Ride bookings aur OTP records
+                Your recent bookings and pickup OTP records
               </p>
             </div>
           </div>
@@ -84,11 +84,10 @@ export const RideHistoryModal: React.FC<RideHistoryModalProps> = ({
               </div>
               <div>
                 <h3 className="text-base font-extrabold text-[#0F172A] dark:text-white">
-                  Abhi Koi Ride History Nahi Hai
+                  No Ride History Yet
                 </h3>
                 <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
-                  Jab aap kisi Auto ya E-Rickshaw ke liye OTP generate ya ride complete karenge,
-                  woh yahan dikhai degi.
+                  Your booked rides and pickup OTPs will appear here once you start a trip.
                 </p>
               </div>
               <button
@@ -100,7 +99,7 @@ export const RideHistoryModal: React.FC<RideHistoryModalProps> = ({
                 className="h-11 px-5 rounded-xl bg-[#FACC15] hover:bg-yellow-300 text-[#0F172A] font-extrabold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
               >
                 <KeyRound className="w-4 h-4" />
-                <span>Book Ride / Generate OTP</span>
+                <span>Book Ride</span>
               </button>
             </div>
           ) : (

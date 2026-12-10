@@ -71,9 +71,9 @@ export const CustomerActiveRideModal: React.FC<CustomerActiveRideModalProps> = (
   const formattedDistance =
     liveDistanceMeters !== null
       ? liveDistanceMeters >= 1000
-        ? `${(liveDistanceMeters / 1000).toFixed(2)} km door`
-        : `${liveDistanceMeters} m door`
-      : 'Driver GPS sync ho raha hai...';
+        ? `${(liveDistanceMeters / 1000).toFixed(2)} km away`
+        : `${liveDistanceMeters} m away`
+      : 'Syncing driver GPS...';
 
   const trackMapUrl = booking
     ? buildCustomerTrackDriverMapUrl(
@@ -124,9 +124,9 @@ export const CustomerActiveRideModal: React.FC<CustomerActiveRideModalProps> = (
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                 {isAccepted
-                  ? 'Driver aapke pickup location ki taraf aa rahe hain'
+                  ? 'Driver is heading to your pickup'
                   : isPending
-                    ? 'Driver dwara OTP verify hone ka intezaar hai'
+                    ? 'Waiting for driver to verify OTP'
                     : 'Local Auto Ride Trip Status'}
               </p>
             </div>
@@ -155,11 +155,10 @@ export const CustomerActiveRideModal: React.FC<CustomerActiveRideModalProps> = (
               </div>
               <div>
                 <h3 className="text-xl font-extrabold text-slate-900 dark:text-white">
-                  {expiredMessage || 'Ride Shuru / OTP Expire Ho Gaya'}
+                  OTP Expire
                 </h3>
                 <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Purana OTP suraksha ke liye expire kar diya gaya hai aur dobara use nahi ho
-                  sakta. Shubh yatra!
+                  OTP expire kar diya gaya hai aur dobara use nahi ho sakta. Shubh yatra!
                 </p>
               </div>
               <button
@@ -167,7 +166,7 @@ export const CustomerActiveRideModal: React.FC<CustomerActiveRideModalProps> = (
                 onClick={onClose}
                 className="w-full h-12 rounded-xl bg-[#FACC15] hover:bg-yellow-300 text-[#090D16] font-extrabold text-sm transition-colors cursor-pointer"
               >
-                Home Screen Par Jayein
+                Back
               </button>
             </div>
           ) : !booking ? (
@@ -177,18 +176,18 @@ export const CustomerActiveRideModal: React.FC<CustomerActiveRideModalProps> = (
                 <Navigation className="w-6 h-6 text-slate-500 dark:text-slate-400" />
               </div>
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                Abhi Koi Active Ride Nahi Hai
+                No Active Ride
               </h3>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-                Nayi ride ke liye home screen par kisi bhi driver card par &quot;Book Ride&quot;,
-                Call ya WhatsApp click karein.
+                Tap &quot;Book Ride&quot;, Call, or WhatsApp on any vehicle card on the Home screen
+                to start a trip.
               </p>
               <button
                 type="button"
                 onClick={onClose}
-                className="mt-2 h-11 px-5 rounded-xl bg-[#FACC15] hover:bg-yellow-300 text-[#090D16] font-extrabold text-sm cursor-pointer"
+                className="mt-2 h-11 px-6 rounded-xl bg-[#FACC15] hover:bg-yellow-300 text-[#090D16] font-extrabold text-sm cursor-pointer"
               >
-                Drivers Dekhein
+                Home
               </button>
             </div>
           ) : isPending ? (
@@ -220,8 +219,8 @@ export const CustomerActiveRideModal: React.FC<CustomerActiveRideModalProps> = (
                   ))}
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Jaise hi driver yeh OTP dalega, aapke phone par full-screen Incoming Ride Call
-                  Alert bajega. Yeh unused OTP 30 minute tak valid rahega.
+                  As soon as the driver enters this OTP, you will receive an incoming ride alert.
+                  Unused OTP stays valid for 30 minutes.
                 </p>
               </div>
 
@@ -229,7 +228,7 @@ export const CustomerActiveRideModal: React.FC<CustomerActiveRideModalProps> = (
                 type="button"
                 disabled={isCancelling}
                 onClick={handleCancelClick}
-                className="w-full h-11 rounded-xl bg-red-50 hover:bg-red-100 dark:bg-red-500/15 dark:hover:bg-red-500/25 border border-red-200 dark:border-red-500/35 text-red-700 dark:text-red-300 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-3.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-bold shadow-lg shadow-red-600/25 flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-60 text-sm"
               >
                 {isCancelling ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -370,10 +369,10 @@ export const CustomerActiveRideModal: React.FC<CustomerActiveRideModalProps> = (
                   ) : (
                     <Flag className="w-4 h-4 stroke-[2.4]" />
                   )}
-                  <span>Ride Shuru / Complete Ride</span>
+                  <span>Complete Ride</span>
                 </button>
 
-                {/* Share Ride on WhatsApp */}
+                {/* Share Trip on WhatsApp */}
                 <a
                   href={whatsappShareUrl}
                   target="_blank"
@@ -381,7 +380,7 @@ export const CustomerActiveRideModal: React.FC<CustomerActiveRideModalProps> = (
                   className="w-full h-12 rounded-xl bg-[#065F46] hover:bg-[#047857] dark:bg-[#064E3B] dark:hover:bg-[#065F46] text-white dark:text-emerald-50 border border-emerald-700/30 dark:border-emerald-500/35 font-bold text-sm flex items-center justify-center gap-2 transition-colors"
                 >
                   <WhatsAppIcon className="w-4 h-4 text-emerald-200 dark:text-emerald-300" />
-                  <span>WhatsApp Par Ride Share Karein</span>
+                  <span>Share Trip on WhatsApp</span>
                 </a>
 
                 {/* Red 112 SOS + Cancel Ride side-by-side */}
