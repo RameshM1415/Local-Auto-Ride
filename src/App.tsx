@@ -12,6 +12,7 @@ import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
 import { SettingsModal } from './components/SettingsModal';
 import { useTheme } from './hooks/useTheme';
 import { clearLocalAppCache, fetchAllDrivers } from './services/driverService';
+import { createRideBooking, type RideBooking } from './services/rideBookingService';
 import type { Driver, FilterOption } from './types/driver';
 import {
   calculateDistanceKm,
@@ -48,9 +49,16 @@ export default function App() {
     }
   });
 
-  // Modals
+  // Customer Pickup OTP state (generated strictly once per explicit click, never via useEffect)
   const [isCustomerOtpOpen, setIsCustomerOtpOpen] = useState(false);
   const [otpContactedDriver, setOtpContactedDriver] = useState<Driver | null>(null);
+  const [customerOtpBooking, setCustomerOtpBooking] = useState<RideBooking | null>(null);
+  const [isGeneratingCustomerOtp, setIsGeneratingCustomerOtp] = useState(false);
+  const [customerOtpError, setCustomerOtpError] = useState('');
+  const otpRequestIdRef = useRef(0);
+  const userCoordsRef = useRef<Coordinates | null>(null);
+
+  // Other Modals
   const [isDriverRideOtpOpen, setIsDriverRideOtpOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
@@ -172,13 +180,92 @@ export default function App() {
     }
   }, []);
 
+  useEffect(() => {
+    userCoordsRef.current = userCoords;
+  }, [userCoords]);
+
+  const triggerGeneratePickupOtp = useCallback(async (contactedDriver: Driver | null) => {
+    const requestId = ++otpRequestIdRef.current;
+    setOtpContactedDriver(contactedDriver);
+    setIsCustomerOtpOpen(true);
+    setIsGeneratingCustomerOtp(true);
+    setCustomerOtpError('');
+    setCustomerOtpBooking(null);
+
+    const resolveCoordsOnce = (): Promise<Coordinates | null> =>
+      new Promise((resolve) => {
+        if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+          resolve(userCoordsRef.current);
+          return;
+        }
+
+        try {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              const { latitude, longitude } = pos.coords;
+              if (hasValidCoordinates(latitude, longitude)) {
+                const coords = { latitude, longitude };
+                userCoordsRef.current = coords;
+                setUserCoords(coords);
+                resolve(coords);
+              } else {
+                resolve(userCoordsRef.current);
+              }
+            },
+            () => {
+              resolve(userCoordsRef.current);
+            },
+            {
+              enableHighAccuracy: true,
+              timeout: 10000,
+              maximumAge: 15000,
+            },
+          );
+        } catch {
+          resolve(userCoordsRef.current);
+        }
+      });
+
+    try {
+      const coords = await resolveCoordsOnce();
+      if (otpRequestIdRef.current !== requestId) return;
+
+      if (!coords) {
+        setCustomerOtpError(
+          'Aapka GPS location nahi mil paya. Kripya phone mein Location (GPS) ON karein aur permission Allow karke dubara try karein.',
+        );
+        return;
+      }
+
+      const created = await createRideBooking(coords.latitude, coords.longitude);
+      if (otpRequestIdRef.current !== requestId) return;
+
+      setCustomerOtpBooking(created);
+    } catch {
+      if (otpRequestIdRef.current !== requestId) return;
+      setCustomerOtpError('OTP generate karne mein samasya aayi. Kripya dubara koshish karein.');
+    } finally {
+      if (otpRequestIdRef.current === requestId) {
+        setIsGeneratingCustomerOtp(false);
+      }
+    }
+  }, []);
+
+  const handleCloseCustomerOtp = useCallback(() => {
+    otpRequestIdRef.current += 1;
+    setIsCustomerOtpOpen(false);
+    setIsGeneratingCustomerOtp(false);
+    setCustomerOtpBooking(null);
+    setCustomerOtpError('');
+    setOtpContactedDriver(null);
+  }, []);
+
   const handleCustomerContact = useCallback(
     (driver: Driver) => {
       if (loggedInDriver) return;
-      setOtpContactedDriver(driver);
-      setIsCustomerOtpOpen(true);
+      void triggerGeneratePickupOtp(driver);
     },
-    [loggedInDriver],
+    [loggedInDriver, triggerGeneratePickupOtp],
   );
 
   // Background nearest-chauraha sorting for ALL approved drivers (no 2 km cutoff)
@@ -559,8 +646,7 @@ export default function App() {
         <button
           type="button"
           onClick={() => {
-            setOtpContactedDriver(null);
-            setIsCustomerOtpOpen(true);
+            void triggerGeneratePickupOtp(null);
           }}
           className="fixed bottom-5 right-4 sm:right-6 z-30 h-13 px-5 rounded-2xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.97] text-[#090D16] font-extrabold text-sm flex items-center gap-2 shadow-xl shadow-slate-900/20 dark:shadow-black/60 border border-yellow-400/70 dark:border-yellow-200/60 transition-all cursor-pointer whitespace-nowrap"
         >
@@ -575,13 +661,14 @@ export default function App() {
       {/* Customer Pickup OTP Popup (Generate OTP / Auto-OTP on Call & WhatsApp) */}
       <CustomerOtpModal
         isOpen={isCustomerOtpOpen}
-        fallbackCoords={userCoords}
+        isGenerating={isGeneratingCustomerOtp}
+        booking={customerOtpBooking}
+        error={customerOtpError}
         contactedDriver={otpContactedDriver}
-        onClose={() => {
-          setIsCustomerOtpOpen(false);
-          setOtpContactedDriver(null);
+        onClose={handleCloseCustomerOtp}
+        onGenerateNewOtp={() => {
+          void triggerGeneratePickupOtp(otpContactedDriver);
         }}
-        onLocationResolved={(coords) => setUserCoords(coords)}
       />
 
       {/* Driver Ride OTP & Google Maps Pickup Navigation Modal */}

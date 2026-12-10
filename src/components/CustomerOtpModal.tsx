@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -11,99 +11,42 @@ import {
   X,
 } from 'lucide-react';
 import { buildCallUrl, sanitizeMobileNumber } from '../services/driverService';
-import { createRideBooking, type RideBooking } from '../services/rideBookingService';
+import type { RideBooking } from '../services/rideBookingService';
 import type { Driver } from '../types/driver';
-import { hasValidCoordinates, type Coordinates } from '../utils/location';
 import { WhatsAppIcon } from './AutoLogo';
 
 interface CustomerOtpModalProps {
   isOpen: boolean;
-  fallbackCoords: Coordinates | null;
+  isGenerating: boolean;
+  booking: RideBooking | null;
+  error: string;
   contactedDriver: Driver | null;
   onClose: () => void;
-  onLocationResolved?: (coords: Coordinates) => void;
+  onGenerateNewOtp: () => void;
 }
 
 export const CustomerOtpModal: React.FC<CustomerOtpModalProps> = ({
   isOpen,
-  fallbackCoords,
+  isGenerating,
+  booking,
+  error,
   contactedDriver,
   onClose,
-  onLocationResolved,
+  onGenerateNewOtp,
 }) => {
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [booking, setBooking] = useState<RideBooking | null>(null);
-  const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
 
-  const generatePickupOtp = useCallback(async () => {
-    setIsGenerating(true);
-    setError('');
-    setCopied(false);
-
-    const resolveCoords = (): Promise<Coordinates | null> =>
-      new Promise((resolve) => {
-        if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
-          resolve(fallbackCoords);
-          return;
-        }
-
-        try {
-          navigator.geolocation.getCurrentPosition(
-            (pos) => {
-              const { latitude, longitude } = pos.coords;
-              if (hasValidCoordinates(latitude, longitude)) {
-                const coords = { latitude, longitude };
-                onLocationResolved?.(coords);
-                resolve(coords);
-              } else {
-                resolve(fallbackCoords);
-              }
-            },
-            () => {
-              resolve(fallbackCoords);
-            },
-            {
-              enableHighAccuracy: true,
-              timeout: 10000,
-              maximumAge: 15000,
-            },
-          );
-        } catch {
-          resolve(fallbackCoords);
-        }
-      });
-
-    try {
-      const coords = await resolveCoords();
-      if (!coords) {
-        setBooking(null);
-        setError(
-          'Aapka GPS location nahi mil paya. Kripya phone mein Location (GPS) ON karein aur permission Allow karke dubara try karein.',
-        );
-        return;
-      }
-
-      const created = await createRideBooking(coords.latitude, coords.longitude);
-      setBooking(created);
-    } catch {
-      setError('OTP generate karne mein samasya aayi. Kripya dubara koshish karein.');
-    } finally {
-      setIsGenerating(false);
-    }
-  }, [fallbackCoords, onLocationResolved]);
-
-  useEffect(() => {
-    if (isOpen) {
-      generatePickupOtp();
-    } else {
-      setBooking(null);
-      setError('');
-      setCopied(false);
-    }
-  }, [isOpen, generatePickupOtp]);
-
   if (!isOpen) return null;
+
+  const handleClose = () => {
+    setCopied(false);
+    onClose();
+  };
+
+  const handleGenerateNewClick = () => {
+    setCopied(false);
+    onGenerateNewOtp();
+  };
 
   const handleCopyOtp = async () => {
     if (!booking) return;
@@ -131,7 +74,7 @@ export const CustomerOtpModal: React.FC<CustomerOtpModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="4-Digit Pickup OTP"
-      onClick={onClose}
+      onClick={handleClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -157,7 +100,7 @@ export const CustomerOtpModal: React.FC<CustomerOtpModalProps> = ({
 
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Close OTP popup"
             className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer"
           >
@@ -189,7 +132,7 @@ export const CustomerOtpModal: React.FC<CustomerOtpModalProps> = ({
               </div>
               <button
                 type="button"
-                onClick={generatePickupOtp}
+                onClick={handleGenerateNewClick}
                 className="w-full h-12 rounded-xl bg-[#FACC15] hover:bg-yellow-300 text-[#090D16] font-extrabold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <RefreshCw className="w-4 h-4" />
@@ -198,7 +141,7 @@ export const CustomerOtpModal: React.FC<CustomerOtpModalProps> = ({
             </div>
           ) : booking ? (
             <>
-              {/* Big 4-Digit Pickup OTP Tiles */}
+              {/* Big Static 4-Digit Pickup OTP Tiles */}
               <div className="rounded-2xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 p-5 text-center space-y-4">
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400">
                   <MapPin className="w-3.5 h-3.5" />
@@ -269,7 +212,7 @@ export const CustomerOtpModal: React.FC<CustomerOtpModalProps> = ({
 
                 <button
                   type="button"
-                  onClick={generatePickupOtp}
+                  onClick={handleGenerateNewClick}
                   className="w-full h-10 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
