@@ -183,54 +183,46 @@ export async function createRideBooking(
   customerLat: number,
   customerLng: number,
 ): Promise<RideBooking> {
-  const ridePin = generateFourDigitOtp();
-  const basePayload = {
+  const ridePin = String(generateFourDigitOtp());
+  const payload = {
     ride_pin: ridePin,
     customer_lat: customerLat,
     customer_lng: customerLng,
-  };
-  const fullPayload = {
-    ...basePayload,
     status: 'pending' as const,
   };
 
   if (supabase && isSupabaseConfigured) {
-    try {
-      const { data, error } = await supabase
-        .from(RIDE_BOOKINGS_TABLE)
-        .insert([fullPayload])
-        .select()
-        .single();
+    const { data, error } = await supabase
+      .from(RIDE_BOOKINGS_TABLE)
+      .insert([payload])
+      .select()
+      .single();
 
-      if (!error && data) {
-        const normalized = normalizeBookingRow(data as Record<string, unknown>);
-        if (normalized) {
-          upsertLocalBooking(normalized);
-          setActiveCustomerBookingId(normalized.id);
-          return normalized;
-        }
-      }
-
-      if (error && /status|column|schema/i.test(error.message || '')) {
-        const { data: fallbackData, error: fallbackErr } = await supabase
-          .from(RIDE_BOOKINGS_TABLE)
-          .insert([basePayload])
-          .select()
-          .single();
-        if (!fallbackErr && fallbackData) {
-          const normalized = normalizeBookingRow(fallbackData as Record<string, unknown>);
-          if (normalized) {
-            upsertLocalBooking(normalized);
-            setActiveCustomerBookingId(normalized.id);
-            return normalized;
-          }
-        }
-      }
-    } catch {
-      // Fall back to local cache if offline or table not yet created
+    if (error) {
+      throw new Error(
+        `OTP save nahi ho paya (Supabase error): ${error.message}${
+          error.details ? ` — ${error.details}` : ''
+        }`,
+      );
     }
+
+    if (!data) {
+      throw new Error(
+        'OTP Supabase ride_bookings table mein save nahi hua. Kripya ride_bookings ke INSERT aur SELECT RLS policies check karein.',
+      );
+    }
+
+    const normalized = normalizeBookingRow(data as Record<string, unknown>);
+    if (!normalized) {
+      throw new Error('Supabase se invalid ride booking data mila.');
+    }
+
+    upsertLocalBooking(normalized);
+    setActiveCustomerBookingId(normalized.id);
+    return normalized;
   }
 
+  // Only used when Supabase environment keys are not configured (offline demo mode)
   const localBooking: RideBooking = {
     id: `local-booking-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     ride_pin: ridePin,
@@ -275,7 +267,7 @@ export async function acceptRideBookingByPin(
   driver: Driver,
   driverCoords: Coordinates | null,
 ): Promise<{ booking: RideBooking | null; error: string }> {
-  const cleanPin = sanitizeOtp(pinInput);
+  const cleanPin = pinInput.replace(/\D/g, '').trim();
 
   if (cleanPin.length !== 4) {
     return {
@@ -306,91 +298,86 @@ export async function acceptRideBookingByPin(
         .from(RIDE_BOOKINGS_TABLE)
         .select('*')
         .eq('ride_pin', cleanPin)
+        .eq('status', 'pending')
         .order('created_at', { ascending: false })
         .limit(1);
 
-      if (!error) {
-        if (!Array.isArray(data) || data.length === 0) {
-          return {
-            booking: null,
-            error: 'Yeh 4-digit OTP valid nahi mila. Kripya customer se sahi OTP confirm karein.',
-          };
-        }
-
-        const matched = normalizeBookingRow(data[0] as Record<string, unknown>);
-        if (!matched) {
-          return {
-            booking: null,
-            error: 'Is OTP ki pickup location invalid hai.',
-          };
-        }
-
-        if (matched.status === 'expired') {
-          return {
-            booking: null,
-            error: 'Yeh OTP expire ho chuka hai. Customer se naya Pickup OTP maangein.',
-          };
-        }
-
-        if (matched.status === 'accepted' && matched.driver_id && matched.driver_id !== driver.id) {
-          return {
-            booking: null,
-            error: 'Yeh ride OTP pehle hi kisi dusre driver ne accept kar liya hai.',
-          };
-        }
-
-        const { data: updatedRow, error: updateError } = await supabase
-          .from(RIDE_BOOKINGS_TABLE)
-          .update(acceptPatch)
-          .eq('id', matched.id)
-          .select()
-          .single();
-
-        if (!updateError && updatedRow) {
-          const updated = normalizeBookingRow(updatedRow as Record<string, unknown>);
-          if (updated) {
-            upsertLocalBooking(updated);
-            setActiveDriverBookingId(updated.id);
-            return { booking: updated, error: '' };
-          }
-        }
-
-        // Graceful fallback if Supabase table hasn't added newer columns yet
-        const mergedFallback: RideBooking = { ...matched, ...acceptPatch };
-        upsertLocalBooking(mergedFallback);
-        setActiveDriverBookingId(mergedFallback.id);
-        return { booking: mergedFallback, error: '' };
+      if (error) {
+        return {
+          booking: null,
+          error: `OTP verify karne mein database error aaya: ${error.message}`,
+        };
       }
-    } catch {
-      // Fall back to local lookup if offline
+
+      if (!Array.isArray(data) || data.length === 0) {
+        return {
+          booking: null,
+          error:
+            'Yeh 4-digit OTP valid nahi mila ya pehle expire/accept ho chuka hai. Kripya customer se sahi OTP confirm karein.',
+        };
+      }
+
+      const matched = normalizeBookingRow(data[0] as Record<string, unknown>);
+      if (!matched) {
+        return {
+          booking: null,
+          error: 'Is OTP ki pickup location invalid hai.',
+        };
+      }
+
+      const { data: updatedRows, error: updateError } = await supabase
+        .from(RIDE_BOOKINGS_TABLE)
+        .update(acceptPatch)
+        .eq('id', matched.id)
+        .select();
+
+      if (updateError) {
+        return {
+          booking: null,
+          error: `Ride accept update failed (Supabase error): ${updateError.message}`,
+        };
+      }
+
+      if (!Array.isArray(updatedRows) || updatedRows.length === 0) {
+        return {
+          booking: null,
+          error:
+            'Ride accept Supabase mein update nahi hui. Kripya ride_bookings table par UPDATE RLS policy enable karein.',
+        };
+      }
+
+      const updated = normalizeBookingRow(updatedRows[0] as Record<string, unknown>);
+      if (!updated) {
+        return {
+          booking: null,
+          error: 'Updated ride data read nahi ho paya.',
+        };
+      }
+
+      upsertLocalBooking(updated);
+      setActiveDriverBookingId(updated.id);
+      return { booking: updated, error: '' };
+    } catch (err) {
+      return {
+        booking: null,
+        error:
+          err instanceof Error
+            ? `Network/Supabase error: ${err.message}`
+            : 'OTP verify karne mein network error aaya. Dubara try karein.',
+      };
     }
   }
 
+  // Local fallback only when Supabase is not configured
   const localBookings = readLocalBookings();
-  const matchedLocal = localBookings.find((b) => sanitizeOtp(b.ride_pin) === cleanPin);
+  const matchedLocal = localBookings.find(
+    (b) => b.ride_pin.replace(/\D/g, '').trim() === cleanPin && b.status === 'pending',
+  );
 
   if (!matchedLocal) {
     return {
       booking: null,
       error: 'Yeh 4-digit OTP valid nahi mila. Kripya customer se sahi OTP confirm karein.',
-    };
-  }
-
-  if (matchedLocal.status === 'expired') {
-    return {
-      booking: null,
-      error: 'Yeh OTP expire ho chuka hai. Customer se naya Pickup OTP maangein.',
-    };
-  }
-
-  if (
-    matchedLocal.status === 'accepted' &&
-    matchedLocal.driver_id &&
-    matchedLocal.driver_id !== driver.id
-  ) {
-    return {
-      booking: null,
-      error: 'Yeh ride OTP pehle hi kisi dusre driver ne accept kar liya hai.',
     };
   }
 

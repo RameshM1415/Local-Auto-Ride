@@ -76,12 +76,17 @@ export const DriverRideOtpModal: React.FC<DriverRideOtpModalProps> = ({
   const handleSubmitOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    const cleanPin = otpInput.replace(/\D/g, '').trim();
+    if (cleanPin.length !== 4) {
+      setError('Kripya customer ka 4-digit numeric Pickup OTP daalein.');
+      return;
+    }
     setIsSubmitting(true);
 
     try {
       const driverCoords = await getDriverCurrentCoords();
       const { booking, error: acceptError } = await acceptRideBookingByPin(
-        otpInput,
+        cleanPin,
         driver,
         driverCoords,
       );

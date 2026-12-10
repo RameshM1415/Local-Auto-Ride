@@ -296,9 +296,13 @@ export default function App() {
       setActiveCustomerBooking(created);
       answeredCustomerCallIdRef.current = null;
       ringingCustomerCallIdRef.current = null;
-    } catch {
+    } catch (err) {
       if (otpRequestIdRef.current !== requestId) return;
-      setCustomerOtpError('OTP generate karne mein samasya aayi. Kripya dubara koshish karein.');
+      setCustomerOtpError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'OTP generate karne mein samasya aayi. Kripya dubara koshish karein.',
+      );
     } finally {
       if (otpRequestIdRef.current === requestId) {
         setIsGeneratingCustomerOtp(false);
