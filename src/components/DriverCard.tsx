@@ -96,6 +96,10 @@ export const DriverCard: React.FC<DriverCardProps> = ({ driver, onCustomerContac
             <Users className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
             <span>{driver.seating_info}</span>
           </div>
+
+          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400/90 pt-0.5">
+            Bina Puchhe Extra Kiraya Nahi • Local &amp; Reserve
+          </p>
         </div>
 
         {/* Prominent Full-Width Side-by-Side Action Buttons */}

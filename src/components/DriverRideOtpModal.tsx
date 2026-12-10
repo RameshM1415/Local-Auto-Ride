@@ -1,71 +1,117 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
   ExternalLink,
+  Flag,
   KeyRound,
   Loader2,
   MapPin,
   Navigation,
+  Radio,
   RotateCcw,
   X,
 } from 'lucide-react';
 import {
+  acceptRideBookingByPin,
   buildGoogleMapsNavigationUrl,
-  findRideBookingByPin,
+  calculateDistanceMeters,
   sanitizeOtp,
   type RideBooking,
 } from '../services/rideBookingService';
 import type { Driver } from '../types/driver';
+import { hasValidCoordinates, type Coordinates } from '../utils/location';
 
 interface DriverRideOtpModalProps {
   isOpen: boolean;
   driver: Driver | null;
+  activeBooking: RideBooking | null;
+  expiredMessage: string;
   onClose: () => void;
+  onBookingAccepted: (booking: RideBooking) => void;
+  onCompleteRide: () => Promise<void>;
+  onClearExpiredNotice: () => void;
 }
 
 export const DriverRideOtpModal: React.FC<DriverRideOtpModalProps> = ({
   isOpen,
   driver,
+  activeBooking,
+  expiredMessage,
   onClose,
+  onBookingAccepted,
+  onCompleteRide,
+  onClearExpiredNotice,
 }) => {
   const [otpInput, setOtpInput] = useState('');
-  const [isSearching, setIsSearching] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCompleting, setIsCompleting] = useState(false);
   const [error, setError] = useState('');
-  const [matchedBooking, setMatchedBooking] = useState<RideBooking | null>(null);
-
-  useEffect(() => {
-    if (!isOpen) {
-      setOtpInput('');
-      setError('');
-      setMatchedBooking(null);
-      setIsSearching(false);
-    }
-  }, [isOpen]);
 
   if (!isOpen || !driver) return null;
+
+  const isExpired = Boolean(expiredMessage);
+  const hasActiveAccepted = activeBooking !== null && activeBooking.status === 'accepted' && !isExpired;
+
+  const getDriverCurrentCoords = (): Promise<Coordinates | null> =>
+    new Promise((resolve) => {
+      if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+        resolve(null);
+        return;
+      }
+      try {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const { latitude, longitude } = pos.coords;
+            resolve(hasValidCoordinates(latitude, longitude) ? { latitude, longitude } : null);
+          },
+          () => resolve(null),
+          { enableHighAccuracy: true, timeout: 6000, maximumAge: 10000 },
+        );
+      } catch {
+        resolve(null);
+      }
+    });
 
   const handleSubmitOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    setIsSearching(true);
+    setIsSubmitting(true);
 
     try {
-      const { booking, error: lookupError } = await findRideBookingByPin(otpInput);
+      const driverCoords = await getDriverCurrentCoords();
+      const { booking, error: acceptError } = await acceptRideBookingByPin(
+        otpInput,
+        driver,
+        driverCoords,
+      );
+
       if (!booking) {
-        setError(lookupError);
+        setError(acceptError);
         return;
       }
-      setMatchedBooking(booking);
+
+      setOtpInput('');
+      setError('');
+      onBookingAccepted(booking);
     } finally {
-      setIsSearching(false);
+      setIsSubmitting(false);
     }
   };
 
-  const handleReset = () => {
-    setMatchedBooking(null);
+  const handleCompleteClick = async () => {
+    setIsCompleting(true);
+    try {
+      await onCompleteRide();
+    } finally {
+      setIsCompleting(false);
+    }
+  };
+
+  const handleResetToOtp = () => {
     setOtpInput('');
     setError('');
+    onClearExpiredNotice();
   };
 
   const formatCreatedTime = (iso: string) => {
@@ -79,8 +125,28 @@ export const DriverRideOtpModal: React.FC<DriverRideOtpModalProps> = ({
     }
   };
 
-  const navigationUrl = matchedBooking
-    ? buildGoogleMapsNavigationUrl(matchedBooking.customer_lat, matchedBooking.customer_lng)
+  const distanceMeters =
+    hasActiveAccepted &&
+    hasValidCoordinates(activeBooking.driver_lat, activeBooking.driver_lng)
+      ? Math.round(
+          calculateDistanceMeters(
+            activeBooking.driver_lat!,
+            activeBooking.driver_lng!,
+            activeBooking.customer_lat,
+            activeBooking.customer_lng,
+          ),
+        )
+      : null;
+
+  const formattedDistance =
+    distanceMeters !== null
+      ? distanceMeters >= 1000
+        ? `${(distanceMeters / 1000).toFixed(2)} km door`
+        : `${distanceMeters} m door`
+      : 'Live GPS sync active';
+
+  const navigationUrl = hasActiveAccepted
+    ? buildGoogleMapsNavigationUrl(activeBooking.customer_lat, activeBooking.customer_lng)
     : '';
 
   return (
@@ -88,7 +154,7 @@ export const DriverRideOtpModal: React.FC<DriverRideOtpModalProps> = ({
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 dark:bg-black/80 backdrop-blur-sm sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label={matchedBooking ? 'Customer Pickup Navigation' : 'Enter Customer Ride OTP'}
+      aria-label={hasActiveAccepted ? 'Driver Pickup Navigation' : 'Enter Customer Ride OTP'}
       onClick={onClose}
     >
       <div
@@ -100,12 +166,12 @@ export const DriverRideOtpModal: React.FC<DriverRideOtpModalProps> = ({
           <div className="flex items-center gap-2.5 min-w-0">
             <div
               className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                matchedBooking
+                hasActiveAccepted
                   ? 'bg-emerald-500 text-[#090D16]'
                   : 'bg-[#FACC15] text-[#090D16]'
               }`}
             >
-              {matchedBooking ? (
+              {hasActiveAccepted ? (
                 <Navigation className="w-5 h-5" />
               ) : (
                 <KeyRound className="w-5 h-5" />
@@ -113,7 +179,7 @@ export const DriverRideOtpModal: React.FC<DriverRideOtpModalProps> = ({
             </div>
             <div className="min-w-0">
               <h2 className="text-base font-extrabold text-slate-900 dark:text-white truncate">
-                {matchedBooking ? 'Customer Pickup Navigation' : 'Ride OTP'}
+                {hasActiveAccepted ? 'Driver Pickup Navigation' : 'Ride OTP'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                 {driver.driver_name} · {driver.vehicle_number}
@@ -132,11 +198,46 @@ export const DriverRideOtpModal: React.FC<DriverRideOtpModalProps> = ({
         </div>
 
         {/* Body */}
-        {!matchedBooking ? (
+        {isExpired ? (
+          <div className="p-6 text-center space-y-4">
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-emerald-100 dark:bg-emerald-500/15 border border-emerald-300/70 dark:border-emerald-500/30 flex items-center justify-center">
+              <CheckCircle2 className="w-7 h-7 text-emerald-600 dark:text-emerald-400" />
+            </div>
+            <div>
+              <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                {expiredMessage}
+              </h3>
+              <p className="mt-1 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+                Live GPS tracking band ho gayi hai aur purana OTP expire ho chuka hai.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={handleResetToOtp}
+                className="h-11 rounded-xl bg-[#FACC15] hover:bg-yellow-300 text-[#090D16] font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>New Ride OTP</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onClearExpiredNotice();
+                  onClose();
+                }}
+                className="h-11 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        ) : !hasActiveAccepted ? (
           <form onSubmit={handleSubmitOtp} className="p-5 space-y-4">
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-              Customer se mila <strong>4-Digit Pickup OTP</strong> daalein taaki aap seedha unke
-              pickup location ka Google Maps route khol sakein.
+              Customer se mila <strong>4-Digit Pickup OTP</strong> daalein. Submit karte hi
+              customer ke phone par Incoming Ride Alert jayega aur aapka Google Maps navigation
+              shuru hoga.
             </p>
 
             {error && (
@@ -168,13 +269,13 @@ export const DriverRideOtpModal: React.FC<DriverRideOtpModalProps> = ({
 
             <button
               type="submit"
-              disabled={isSearching || otpInput.length !== 4}
+              disabled={isSubmitting || otpInput.length !== 4}
               className="w-full h-12 rounded-xl bg-[#FACC15] hover:bg-yellow-300 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.99] text-[#090D16] font-extrabold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm"
             >
-              {isSearching ? (
+              {isSubmitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Verifying OTP...</span>
+                  <span>Accepting Ride...</span>
                 </>
               ) : (
                 <>
@@ -185,16 +286,16 @@ export const DriverRideOtpModal: React.FC<DriverRideOtpModalProps> = ({
             </button>
           </form>
         ) : (
-          /* Customer Pickup Navigation Screen */
+          /* Driver Pickup Navigation Screen */
           <div className="p-5 space-y-5">
             <div className="rounded-2xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 p-4 space-y-3.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>OTP Verified · Pickup Ready</span>
+                  <Radio className="w-4 h-4 animate-pulse" />
+                  <span>Live GPS Active · {formattedDistance}</span>
                 </span>
                 <span className="font-plate text-xs font-extrabold px-2.5 py-1 rounded-lg bg-[#FACC15] text-[#090D16]">
-                  OTP #{matchedBooking.ride_pin}
+                  OTP #{activeBooking.ride_pin}
                 </span>
               </div>
 
@@ -207,13 +308,12 @@ export const DriverRideOtpModal: React.FC<DriverRideOtpModalProps> = ({
                     Customer Live Pickup Point
                   </p>
                   <p className="mt-0.5 text-xs font-plate text-slate-600 dark:text-slate-300">
-                    {matchedBooking.customer_lat.toFixed(6)}, {matchedBooking.customer_lng.toFixed(6)}
+                    {activeBooking.customer_lat.toFixed(6)}, {activeBooking.customer_lng.toFixed(6)}
                   </p>
-                  {matchedBooking.created_at && (
-                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                      OTP Generated at {formatCreatedTime(matchedBooking.created_at)}
-                    </p>
-                  )}
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    OTP Time: {formatCreatedTime(activeBooking.created_at)} · 10m pahunchne par
+                    auto-complete
+                  </p>
                 </div>
               </div>
             </div>
@@ -226,17 +326,27 @@ export const DriverRideOtpModal: React.FC<DriverRideOtpModalProps> = ({
                 className="w-full h-13 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-[#090D16] font-extrabold text-sm flex items-center justify-center gap-2 transition-all shadow-md"
               >
                 <Navigation className="w-4 h-4 stroke-[2.5]" />
-                <span>Open in Google Maps / Start Navigation</span>
+                <span>Start Navigation in Google Maps</span>
                 <ExternalLink className="w-4 h-4" />
               </a>
 
               <button
                 type="button"
-                onClick={handleReset}
-                className="w-full h-11 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                disabled={isCompleting}
+                onClick={handleCompleteClick}
+                className="w-full h-11 rounded-xl bg-red-50 hover:bg-red-100 dark:bg-red-500/15 dark:hover:bg-red-500/25 border border-red-200 dark:border-red-500/35 text-red-700 dark:text-red-300 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Enter Another OTP</span>
+                {isCompleting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Completing Ride...</span>
+                  </>
+                ) : (
+                  <>
+                    <Flag className="w-4 h-4" />
+                    <span>Complete Ride</span>
+                  </>
+                )}
               </button>
             </div>
           </div>

@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Eye,
   EyeOff,
@@ -18,6 +19,7 @@ import {
   LogIn,
   LogOut,
   MapPin,
+  Navigation,
   Phone,
   RefreshCw,
   Save,
@@ -51,7 +53,10 @@ interface SettingsModalProps {
   isOpen: boolean;
   drivers: Driver[];
   loggedInDriverId: string | null;
+  hasActiveRide: boolean;
+  activeRideSubtitle: string;
   onClose: () => void;
+  onOpenActiveRide: () => void;
   onDriverLogin: (driver: Driver) => void;
   onDriverLogout: () => void;
   onDriverUpdated: (updated: Driver) => void;
@@ -63,7 +68,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
   drivers,
   loggedInDriverId,
+  hasActiveRide,
+  activeRideSubtitle,
   onClose,
+  onOpenActiveRide,
   onDriverLogin,
   onDriverLogout,
   onDriverUpdated,
@@ -495,6 +503,46 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* ===================================================== */}
           {view === 'general' && (
             <div className="space-y-6">
+              {/* Prominent Active Ride / Live Tracking Menu Item */}
+              <button
+                type="button"
+                onClick={onOpenActiveRide}
+                className={`w-full rounded-2xl p-4 flex items-center justify-between gap-3 text-left border transition-all cursor-pointer shadow-xs dark:shadow-none ${
+                  hasActiveRide
+                    ? 'bg-emerald-50 hover:bg-emerald-100/80 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/20 border-emerald-300 dark:border-emerald-500/40'
+                    : 'bg-white hover:bg-slate-50 dark:bg-[#111827] dark:hover:bg-slate-800/60 border-slate-200 dark:border-slate-800'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                      hasActiveRide
+                        ? 'bg-emerald-500 text-[#090D16]'
+                        : 'bg-amber-100 dark:bg-[#FACC15]/15 text-amber-700 dark:text-[#FACC15]'
+                    }`}
+                  >
+                    <Navigation className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                        Active Ride / Live Tracking
+                      </p>
+                      {hasActiveRide && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500 text-[#090D16] text-[10px] font-extrabold uppercase tracking-wide shrink-0">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#090D16] animate-pulse" />
+                          Live
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 truncate mt-0.5">
+                      {activeRideSubtitle}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-5 h-5 text-slate-400 dark:text-slate-500 shrink-0" />
+              </button>
+
               {/* Section Heading */}
               <div className="space-y-2.5">
                 <h3 className="px-1 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -869,8 +917,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* ===================================================== */}
           {view === 'driver-dashboard' && activeDriver && (
             <div className="space-y-5">
-              {/* Driver Identity & 1-Tap Availability Bar */}
-              <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-xs dark:shadow-none p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              {/* Driver Identity & Large Available (Green) / Busy (Red) Switch */}
+              <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-xs dark:shadow-none p-5 space-y-4">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-plate text-xs font-extrabold px-2.5 py-0.5 rounded bg-[#FACC15] text-[#090D16]">
@@ -880,36 +928,60 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       {activeDriver.vehicle_type}
                     </span>
                   </div>
-                  <p className="mt-1.5 text-base font-extrabold text-slate-900 dark:text-white truncate">
+                  <p className="mt-1.5 text-lg font-extrabold text-slate-900 dark:text-white truncate">
                     {activeDriver.driver_name}
                   </p>
                 </div>
 
-                {/* Live Availability Toggle */}
-                <div className="flex items-center justify-between sm:justify-end gap-3 pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-200 dark:border-slate-800">
-                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-                    Availability:
-                  </span>
+                {/* Large Available (Green) / Busy (Red) Toggle Switch */}
+                <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-400">
+                    <span>Live Duty Status (Cards par turant dikhega)</span>
+                    <span
+                      className={
+                        editAvailable
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-red-600 dark:text-red-400'
+                      }
+                    >
+                      {editAvailable ? 'ONLINE · AVAILABLE' : 'OFFLINE · BUSY'}
+                    </span>
+                  </div>
+
                   <button
                     type="button"
+                    role="switch"
+                    aria-checked={editAvailable}
                     disabled={isTogglingStatus}
                     onClick={handleQuickToggleAvailability}
-                    className={`min-h-[42px] px-4 rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
+                    className={`w-full h-14 px-4 rounded-2xl font-extrabold text-sm sm:text-base flex items-center justify-between gap-3 transition-all cursor-pointer shadow-md active:scale-[0.99] disabled:opacity-70 ${
                       editAvailable
-                        ? 'bg-emerald-500 hover:bg-emerald-400 text-[#090D16]'
-                        : 'bg-red-500 hover:bg-red-400 text-white'
+                        ? 'bg-emerald-500 hover:bg-emerald-400 text-[#090D16] shadow-emerald-500/25'
+                        : 'bg-red-600 hover:bg-red-500 text-white shadow-red-600/25'
                     }`}
                   >
-                    {isTogglingStatus ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <span
-                        className={`w-2 h-2 rounded-full ${
-                          editAvailable ? 'bg-[#090D16]' : 'bg-white'
-                        }`}
-                      />
-                    )}
-                    <span>{editAvailable ? 'Available' : 'Busy'}</span>
+                    <div className="flex items-center gap-2.5">
+                      {isTogglingStatus ? (
+                        <Loader2 className="w-5 h-5 animate-spin" />
+                      ) : (
+                        <span
+                          className={`w-3 h-3 rounded-full ${
+                            editAvailable ? 'bg-[#090D16]' : 'bg-white'
+                          }`}
+                        />
+                      )}
+                      <span>{editAvailable ? 'Available (Ride Ke Liye Ready)' : 'Busy (Abhi Ride Par Hoon)'}</span>
+                    </div>
+
+                    {/* Visual Pill Switch Track */}
+                    <span
+                      aria-hidden="true"
+                      className={`w-12 h-7 rounded-full p-1 flex items-center transition-colors shrink-0 ${
+                        editAvailable ? 'bg-[#090D16]/25 justify-end' : 'bg-black/25 justify-start'
+                      }`}
+                    >
+                      <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
+                    </span>
                   </button>
                 </div>
               </div>

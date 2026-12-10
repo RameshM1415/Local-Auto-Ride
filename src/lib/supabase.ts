@@ -59,15 +59,37 @@ create policy "Admin delete drivers" on public.drivers for delete using (true);
 create table if not exists public.ride_bookings (
   id uuid default gen_random_uuid() primary key,
   ride_pin text not null,
+  status text not null default 'pending' check (status in ('pending', 'accepted', 'expired')),
   customer_lat double precision not null,
   customer_lng double precision not null,
-  created_at timestamptz default now()
+  driver_id text,
+  driver_name text,
+  driver_phone text,
+  driver_vehicle_photo text,
+  driver_vehicle_number text,
+  driver_stand text,
+  driver_lat double precision,
+  driver_lng double precision,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
 );
+
+alter table public.ride_bookings add column if not exists status text default 'pending';
+alter table public.ride_bookings add column if not exists driver_id text;
+alter table public.ride_bookings add column if not exists driver_name text;
+alter table public.ride_bookings add column if not exists driver_phone text;
+alter table public.ride_bookings add column if not exists driver_vehicle_photo text;
+alter table public.ride_bookings add column if not exists driver_vehicle_number text;
+alter table public.ride_bookings add column if not exists driver_stand text;
+alter table public.ride_bookings add column if not exists driver_lat double precision;
+alter table public.ride_bookings add column if not exists driver_lng double precision;
+alter table public.ride_bookings add column if not exists updated_at timestamptz default now();
 
 alter table public.ride_bookings enable row level security;
 
 create policy "Public read ride bookings" on public.ride_bookings for select using (true);
 create policy "Public create ride booking" on public.ride_bookings for insert with check (true);
+create policy "Public update ride bookings" on public.ride_bookings for update using (true);
 
 insert into storage.buckets (id, name, public)
 values ('vehicle-photos', 'vehicle-photos', true)

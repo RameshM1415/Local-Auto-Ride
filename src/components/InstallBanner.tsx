@@ -29,7 +29,7 @@ export const InstallBanner: React.FC = () => {
             </div>
             <div className="min-w-0">
               <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">
-                Local Auto Ride App Install Karein
+                Phone Mein App Install Karein (Free)
               </p>
               <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-400 truncate">
                 1 tap me Home Screen par save karein — bina browser ke turant khulega

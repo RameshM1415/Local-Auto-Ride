@@ -3,16 +3,32 @@ import { KeyRound, Moon, Navigation, RefreshCw, Search, Settings, ShieldCheck, S
 import { AdminDashboardModal } from './components/AdminDashboardModal';
 import { AdminLoginModal } from './components/AdminLoginModal';
 import { AutoLogo } from './components/AutoLogo';
+import { CustomerActiveRideModal } from './components/CustomerActiveRideModal';
 import { CustomerOtpModal } from './components/CustomerOtpModal';
 import { DriverCard } from './components/DriverCard';
 import { DriverRideOtpModal } from './components/DriverRideOtpModal';
+import { IncomingRideCallOverlay } from './components/IncomingRideCallOverlay';
 import { InstallBanner } from './components/InstallBanner';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
 import { SettingsModal } from './components/SettingsModal';
 import { useTheme } from './hooks/useTheme';
 import { clearLocalAppCache, fetchAllDrivers } from './services/driverService';
-import { createRideBooking, type RideBooking } from './services/rideBookingService';
+import {
+  AUTO_EXPIRE_DISTANCE_METERS,
+  calculateDistanceMeters,
+  clearActiveCustomerBookingId,
+  clearActiveDriverBookingId,
+  createRideBooking,
+  expireRideBooking,
+  fetchRideBookingById,
+  getActiveCustomerBookingId,
+  getActiveDriverBookingId,
+  setActiveCustomerBookingId,
+  setActiveDriverBookingId,
+  updateDriverBookingLocation,
+  type RideBooking,
+} from './services/rideBookingService';
 import type { Driver, FilterOption } from './types/driver';
 import {
   calculateDistanceKm,
@@ -20,8 +36,18 @@ import {
   NEARBY_RADIUS_KM,
   type Coordinates,
 } from './utils/location';
+import {
+  acquireScreenWakeLock,
+  primeAudioContext,
+  releaseScreenWakeLock,
+  requestRideNotificationPermission,
+  showIncomingRideNotification,
+  startIncomingRingtone,
+  stopIncomingRingtone,
+} from './utils/rideAlerts';
 
 const DRIVER_SESSION_STORAGE_KEY = 'local_auto_ride_driver_session_id';
+const RIDE_EXPIRED_MESSAGE = 'Ride Shuru / OTP Expire Ho Gaya';
 
 const FILTER_OPTIONS: { id: FilterOption; label: string }[] = [
   { id: 'all', label: 'All Vehicles' },
@@ -57,6 +83,24 @@ export default function App() {
   const [customerOtpError, setCustomerOtpError] = useState('');
   const otpRequestIdRef = useRef(0);
   const userCoordsRef = useRef<Coordinates | null>(null);
+
+  // Two-Way Active Ride Tracking state (Customer & Driver persisted via localStorage IDs)
+  const [activeCustomerBookingId, setActiveCustomerBookingIdState] = useState<string | null>(() =>
+    getActiveCustomerBookingId(),
+  );
+  const [activeCustomerBooking, setActiveCustomerBooking] = useState<RideBooking | null>(null);
+  const [incomingCallBooking, setIncomingCallBooking] = useState<RideBooking | null>(null);
+  const [isIncomingCallProcessing, setIsIncomingCallProcessing] = useState(false);
+  const [isCustomerActiveRideOpen, setIsCustomerActiveRideOpen] = useState(false);
+  const [customerExpiredMessage, setCustomerExpiredMessage] = useState('');
+  const answeredCustomerCallIdRef = useRef<string | null>(null);
+  const ringingCustomerCallIdRef = useRef<string | null>(null);
+
+  const [activeDriverBookingId, setActiveDriverBookingIdState] = useState<string | null>(() =>
+    getActiveDriverBookingId(),
+  );
+  const [activeDriverBooking, setActiveDriverBooking] = useState<RideBooking | null>(null);
+  const [driverExpiredMessage, setDriverExpiredMessage] = useState('');
 
   // Other Modals
   const [isDriverRideOtpOpen, setIsDriverRideOtpOpen] = useState(false);
@@ -185,12 +229,18 @@ export default function App() {
   }, [userCoords]);
 
   const triggerGeneratePickupOtp = useCallback(async (contactedDriver: Driver | null) => {
+    // Request Notification permission, Screen WakeLock, and unlock Web Audio inside click gesture
+    primeAudioContext();
+    void requestRideNotificationPermission();
+    void acquireScreenWakeLock();
+
     const requestId = ++otpRequestIdRef.current;
     setOtpContactedDriver(contactedDriver);
     setIsCustomerOtpOpen(true);
     setIsGeneratingCustomerOtp(true);
     setCustomerOtpError('');
     setCustomerOtpBooking(null);
+    setCustomerExpiredMessage('');
 
     const resolveCoordsOnce = (): Promise<Coordinates | null> =>
       new Promise((resolve) => {
@@ -241,6 +291,11 @@ export default function App() {
       if (otpRequestIdRef.current !== requestId) return;
 
       setCustomerOtpBooking(created);
+      setActiveCustomerBookingId(created.id);
+      setActiveCustomerBookingIdState(created.id);
+      setActiveCustomerBooking(created);
+      answeredCustomerCallIdRef.current = null;
+      ringingCustomerCallIdRef.current = null;
     } catch {
       if (otpRequestIdRef.current !== requestId) return;
       setCustomerOtpError('OTP generate karne mein samasya aayi. Kripya dubara koshish karein.');
@@ -259,6 +314,251 @@ export default function App() {
     setCustomerOtpError('');
     setOtpContactedDriver(null);
   }, []);
+
+  // Ensure audio & wakeLock clean up if app unmounts
+  useEffect(() => {
+    return () => {
+      stopIncomingRingtone();
+      void releaseScreenWakeLock();
+    };
+  }, []);
+
+  // Customer Mode: Poll active_customer_booking_id every 3 seconds for 'accepted' / 'expired' + 10m auto-expire
+  useEffect(() => {
+    if (!activeCustomerBookingId || loggedInDriver) {
+      return;
+    }
+
+    let isCancelled = false;
+
+    const syncCustomerBooking = async () => {
+      const latest = await fetchRideBookingById(activeCustomerBookingId);
+      if (isCancelled || !latest) return;
+
+      // 10-Meter Auto-Expire Check while accepted
+      if (
+        latest.status === 'accepted' &&
+        hasValidCoordinates(latest.driver_lat, latest.driver_lng)
+      ) {
+        const distMeters = calculateDistanceMeters(
+          latest.driver_lat!,
+          latest.driver_lng!,
+          latest.customer_lat,
+          latest.customer_lng,
+        );
+        if (distMeters <= AUTO_EXPIRE_DISTANCE_METERS) {
+          await expireRideBooking(latest.id);
+          if (isCancelled) return;
+          stopIncomingRingtone();
+          void releaseScreenWakeLock();
+          clearActiveCustomerBookingId();
+          setActiveCustomerBookingIdState(null);
+          setActiveCustomerBooking({ ...latest, status: 'expired' });
+          setIncomingCallBooking(null);
+          ringingCustomerCallIdRef.current = null;
+          setCustomerExpiredMessage(RIDE_EXPIRED_MESSAGE);
+          setIsCustomerActiveRideOpen(true);
+          return;
+        }
+      }
+
+      if (latest.status === 'expired') {
+        stopIncomingRingtone();
+        void releaseScreenWakeLock();
+        clearActiveCustomerBookingId();
+        setActiveCustomerBookingIdState(null);
+        setActiveCustomerBooking(latest);
+        setIncomingCallBooking(null);
+        ringingCustomerCallIdRef.current = null;
+        setCustomerExpiredMessage(RIDE_EXPIRED_MESSAGE);
+        return;
+      }
+
+      setActiveCustomerBooking(latest);
+
+      // As soon as status flips to 'accepted', trigger Full-Screen Phone-Call Alert + Ringtone + Notification
+      if (
+        latest.status === 'accepted' &&
+        answeredCustomerCallIdRef.current !== latest.id &&
+        ringingCustomerCallIdRef.current !== latest.id
+      ) {
+        ringingCustomerCallIdRef.current = latest.id;
+        setIsCustomerOtpOpen(false);
+        setIncomingCallBooking(latest);
+        startIncomingRingtone();
+        showIncomingRideNotification(
+          latest.driver_name || 'Local Auto Driver',
+          latest.driver_vehicle_number || 'VERIFIED',
+        );
+      }
+    };
+
+    void syncCustomerBooking();
+    const intervalId = window.setInterval(() => {
+      void syncCustomerBooking();
+    }, 3000);
+
+    return () => {
+      isCancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [activeCustomerBookingId, loggedInDriver]);
+
+  // Driver Mode: Poll active_driver_booking_id & update live driver GPS every 5 seconds + 10m auto-expire
+  useEffect(() => {
+    if (!loggedInDriver || !activeDriverBookingId) {
+      return;
+    }
+
+    let isCancelled = false;
+
+    const readDriverGpsOnce = (): Promise<Coordinates | null> =>
+      new Promise((resolve) => {
+        if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+          resolve(null);
+          return;
+        }
+        try {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              const { latitude, longitude } = pos.coords;
+              resolve(hasValidCoordinates(latitude, longitude) ? { latitude, longitude } : null);
+            },
+            () => resolve(null),
+            { enableHighAccuracy: true, timeout: 4500, maximumAge: 4000 },
+          );
+        } catch {
+          resolve(null);
+        }
+      });
+
+    const syncDriverLiveRide = async () => {
+      const latest = await fetchRideBookingById(activeDriverBookingId);
+      if (isCancelled) return;
+
+      if (!latest || latest.status === 'expired') {
+        clearActiveDriverBookingId();
+        setActiveDriverBookingIdState(null);
+        setActiveDriverBooking(null);
+        if (latest?.status === 'expired') {
+          setDriverExpiredMessage(RIDE_EXPIRED_MESSAGE);
+        }
+        return;
+      }
+
+      if (latest.status !== 'accepted') {
+        return;
+      }
+
+      let currentBooking = latest;
+      const gps = await readDriverGpsOnce();
+      if (isCancelled) return;
+
+      if (gps) {
+        const updated = await updateDriverBookingLocation(latest.id, gps.latitude, gps.longitude);
+        if (isCancelled) return;
+        if (updated) {
+          currentBooking = updated;
+        }
+      }
+
+      // 10-Meter Auto-Expire Check between driver_lat/lng and customer_lat/lng
+      if (hasValidCoordinates(currentBooking.driver_lat, currentBooking.driver_lng)) {
+        const distMeters = calculateDistanceMeters(
+          currentBooking.driver_lat!,
+          currentBooking.driver_lng!,
+          currentBooking.customer_lat,
+          currentBooking.customer_lng,
+        );
+        if (distMeters <= AUTO_EXPIRE_DISTANCE_METERS) {
+          await expireRideBooking(currentBooking.id);
+          if (isCancelled) return;
+          clearActiveDriverBookingId();
+          setActiveDriverBookingIdState(null);
+          setActiveDriverBooking(null);
+          setDriverExpiredMessage(RIDE_EXPIRED_MESSAGE);
+          setIsDriverRideOtpOpen(true);
+          return;
+        }
+      }
+
+      setActiveDriverBooking(currentBooking);
+    };
+
+    void syncDriverLiveRide();
+    const intervalId = window.setInterval(() => {
+      void syncDriverLiveRide();
+    }, 5000);
+
+    return () => {
+      isCancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [loggedInDriver, activeDriverBookingId]);
+
+  const handleAcceptIncomingCall = useCallback(() => {
+    if (!incomingCallBooking) return;
+    stopIncomingRingtone();
+    void releaseScreenWakeLock();
+    answeredCustomerCallIdRef.current = incomingCallBooking.id;
+    ringingCustomerCallIdRef.current = null;
+    setActiveCustomerBooking(incomingCallBooking);
+    setIncomingCallBooking(null);
+    setCustomerExpiredMessage('');
+    setIsCustomerActiveRideOpen(true);
+  }, [incomingCallBooking]);
+
+  const handleDeclineIncomingCall = useCallback(async () => {
+    if (!incomingCallBooking) return;
+    setIsIncomingCallProcessing(true);
+    stopIncomingRingtone();
+    void releaseScreenWakeLock();
+    try {
+      await expireRideBooking(incomingCallBooking.id);
+    } finally {
+      clearActiveCustomerBookingId();
+      setActiveCustomerBookingIdState(null);
+      setActiveCustomerBooking(null);
+      setIncomingCallBooking(null);
+      ringingCustomerCallIdRef.current = null;
+      answeredCustomerCallIdRef.current = null;
+      setIsIncomingCallProcessing(false);
+    }
+  }, [incomingCallBooking]);
+
+  const handleCustomerCancelRide = useCallback(async () => {
+    stopIncomingRingtone();
+    void releaseScreenWakeLock();
+    const targetId = activeCustomerBooking?.id || activeCustomerBookingId;
+    if (targetId) {
+      await expireRideBooking(targetId);
+    }
+    clearActiveCustomerBookingId();
+    setActiveCustomerBookingIdState(null);
+    setActiveCustomerBooking(null);
+    setIncomingCallBooking(null);
+    ringingCustomerCallIdRef.current = null;
+    answeredCustomerCallIdRef.current = null;
+    setCustomerExpiredMessage(RIDE_EXPIRED_MESSAGE);
+  }, [activeCustomerBooking, activeCustomerBookingId]);
+
+  const handleDriverAcceptBooking = useCallback((booking: RideBooking) => {
+    setActiveDriverBookingId(booking.id);
+    setActiveDriverBookingIdState(booking.id);
+    setActiveDriverBooking(booking);
+    setDriverExpiredMessage('');
+  }, []);
+
+  const handleDriverCompleteRide = useCallback(async () => {
+    const targetId = activeDriverBooking?.id || activeDriverBookingId;
+    if (targetId) {
+      await expireRideBooking(targetId);
+    }
+    clearActiveDriverBookingId();
+    setActiveDriverBookingIdState(null);
+    setActiveDriverBooking(null);
+    setDriverExpiredMessage(RIDE_EXPIRED_MESSAGE);
+  }, [activeDriverBooking, activeDriverBookingId]);
 
   const handleCustomerContact = useCallback(
     (driver: Driver) => {
@@ -675,7 +975,37 @@ export default function App() {
       <DriverRideOtpModal
         isOpen={isDriverRideOtpOpen}
         driver={loggedInDriver}
+        activeBooking={activeDriverBooking}
+        expiredMessage={driverExpiredMessage}
         onClose={() => setIsDriverRideOtpOpen(false)}
+        onBookingAccepted={handleDriverAcceptBooking}
+        onCompleteRide={handleDriverCompleteRide}
+        onClearExpiredNotice={() => setDriverExpiredMessage('')}
+      />
+
+      {/* Customer Active Ride & Live Tracking Page */}
+      <CustomerActiveRideModal
+        isOpen={isCustomerActiveRideOpen}
+        booking={activeCustomerBooking}
+        expiredMessage={customerExpiredMessage}
+        onClose={() => {
+          setIsCustomerActiveRideOpen(false);
+          if (customerExpiredMessage) {
+            setCustomerExpiredMessage('');
+            setActiveCustomerBooking(null);
+          }
+        }}
+        onCancelRide={handleCustomerCancelRide}
+      />
+
+      {/* Full-Screen Phone-Call Style Incoming Ride Alert (z-[9999]) */}
+      <IncomingRideCallOverlay
+        booking={incomingCallBooking}
+        isProcessing={isIncomingCallProcessing}
+        onAccept={handleAcceptIncomingCall}
+        onDecline={() => {
+          void handleDeclineIncomingCall();
+        }}
       />
 
       {/* Hidden Admin Login Modal (4-Tap Secret Access) */}
@@ -701,7 +1031,35 @@ export default function App() {
         isOpen={isSettingsOpen}
         drivers={drivers}
         loggedInDriverId={loggedInDriverId}
+        hasActiveRide={
+          loggedInDriver
+            ? Boolean(activeDriverBooking && activeDriverBooking.status === 'accepted')
+            : Boolean(
+                activeCustomerBooking &&
+                  (activeCustomerBooking.status === 'accepted' ||
+                    activeCustomerBooking.status === 'pending'),
+              )
+        }
+        activeRideSubtitle={
+          loggedInDriver
+            ? activeDriverBooking && activeDriverBooking.status === 'accepted'
+              ? `Pickup OTP #${activeDriverBooking.ride_pin} · Live GPS Navigation Active`
+              : 'Open Driver Ride OTP & Live Pickup Navigation'
+            : activeCustomerBooking && activeCustomerBooking.status === 'accepted'
+              ? `${activeCustomerBooking.driver_name || 'Driver'} (${activeCustomerBooking.driver_vehicle_number || ''}) · Tap to track`
+              : activeCustomerBooking && activeCustomerBooking.status === 'pending'
+                ? `Pickup OTP #${activeCustomerBooking.ride_pin} · Waiting for driver`
+                : 'Apni live ride status aur driver location dekhein'
+        }
         onClose={() => setIsSettingsOpen(false)}
+        onOpenActiveRide={() => {
+          setIsSettingsOpen(false);
+          if (loggedInDriver) {
+            setIsDriverRideOtpOpen(true);
+          } else {
+            setIsCustomerActiveRideOpen(true);
+          }
+        }}
         onDriverLogin={handleDriverLogin}
         onDriverLogout={handleDriverLogout}
         onDriverUpdated={(updated) => {
