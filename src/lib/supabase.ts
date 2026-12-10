@@ -21,8 +21,9 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
 
 export const VEHICLE_PHOTOS_BUCKET = 'vehicle-photos';
 export const DRIVERS_TABLE = 'drivers';
+export const RIDE_BOOKINGS_TABLE = 'ride_bookings';
 
-export const SUPABASE_SETUP_SQL = `-- Run in Supabase SQL Editor to create the drivers table & storage bucket:
+export const SUPABASE_SETUP_SQL = `-- Run in Supabase SQL Editor to create the drivers & ride_bookings tables and storage bucket:
 create table if not exists public.drivers (
   id uuid default gen_random_uuid() primary key,
   driver_name text not null,
@@ -54,6 +55,19 @@ create policy "Public read drivers" on public.drivers for select using (true);
 create policy "Public register driver" on public.drivers for insert with check (true);
 create policy "Admin update drivers" on public.drivers for update using (true);
 create policy "Admin delete drivers" on public.drivers for delete using (true);
+
+create table if not exists public.ride_bookings (
+  id uuid default gen_random_uuid() primary key,
+  ride_pin text not null,
+  customer_lat double precision not null,
+  customer_lng double precision not null,
+  created_at timestamptz default now()
+);
+
+alter table public.ride_bookings enable row level security;
+
+create policy "Public read ride bookings" on public.ride_bookings for select using (true);
+create policy "Public create ride booking" on public.ride_bookings for insert with check (true);
 
 insert into storage.buckets (id, name, public)
 values ('vehicle-photos', 'vehicle-photos', true)

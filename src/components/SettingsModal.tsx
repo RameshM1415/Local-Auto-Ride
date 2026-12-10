@@ -50,7 +50,10 @@ type SettingsView = 'general' | 'driver-login-phone' | 'driver-login-pin' | 'dri
 interface SettingsModalProps {
   isOpen: boolean;
   drivers: Driver[];
+  loggedInDriverId: string | null;
   onClose: () => void;
+  onDriverLogin: (driver: Driver) => void;
+  onDriverLogout: () => void;
   onDriverUpdated: (updated: Driver) => void;
   onClearCacheAndReload: () => Promise<void>;
   onOpenFullPrivacy?: () => void;
@@ -59,7 +62,10 @@ interface SettingsModalProps {
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
   drivers,
+  loggedInDriverId,
   onClose,
+  onDriverLogin,
+  onDriverLogout,
   onDriverUpdated,
   onClearCacheAndReload,
   onOpenFullPrivacy,
@@ -73,8 +79,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [shareMessage, setShareMessage] = useState('');
   const [isSupportExpanded, setIsSupportExpanded] = useState(false);
 
-  // 2-Step Driver Login state (strictly temporary in React memory only)
-  const [loggedInDriverId, setLoggedInDriverId] = useState<string | null>(null);
+  // 2-Step Driver Login form state
   const [loginPhone, setLoginPhone] = useState('');
   const [isCheckingPhone, setIsCheckingPhone] = useState(false);
   const [verifiedDriverForStep2, setVerifiedDriverForStep2] = useState<Driver | null>(null);
@@ -104,8 +109,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     ? drivers.find((d) => d.id === loggedInDriverId && d.is_approved) ?? null
     : null;
 
-  const clearDriverSession = () => {
-    setLoggedInDriverId(null);
+  const resetTransientForms = () => {
     setVerifiedDriverForStep2(null);
     setLoginPhone('');
     setLoginPin('');
@@ -119,22 +123,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setPhotoSuccess('');
   };
 
-  // Purge any previously stored driver session key on mount
+  // Always open on the clean General Settings screen while keeping persistent driver session intact
   useEffect(() => {
-    try {
-      window.localStorage.removeItem('local_auto_ride_driver_session_id');
-      window.sessionStorage.removeItem('local_auto_ride_driver_session_id');
-    } catch {
-      // Ignore storage errors
+    if (isOpen) {
+      setView('general');
+      setCacheMessage('');
+      setShareMessage('');
+      resetTransientForms();
     }
-  }, []);
-
-  // Always reset to General Settings and clear any logged-in driver whenever modal opens or closes
-  useEffect(() => {
-    setView('general');
-    setCacheMessage('');
-    setShareMessage('');
-    clearDriverSession();
   }, [isOpen]);
 
   // Sync editor fields when active driver updates
@@ -147,23 +143,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setEditAvailable(activeDriver.is_available);
   }, [activeDriver, view]);
 
-  // Clear temporary session if driver is deleted or unapproved while open
-  useEffect(() => {
-    if (loggedInDriverId && drivers.length > 0 && !activeDriver) {
-      clearDriverSession();
-      setView('general');
-    }
-  }, [loggedInDriverId, drivers, activeDriver]);
-
   if (!isOpen) return null;
 
   const photoLock = activeDriver
     ? getPhotoLockStatus(activeDriver.photo_updated_at)
     : getPhotoLockStatus(null);
 
-  // ALWAYS start fresh at Step 1 (Registered Mobile Number verification)
+  // Open Driver Dashboard if already persistently logged in; otherwise start Step 1 login
   const handleOpenDriverPortal = () => {
-    clearDriverSession();
+    resetTransientForms();
+    if (activeDriver) {
+      setView('driver-dashboard');
+      return;
+    }
     setView('driver-login-phone');
   };
 
@@ -205,11 +197,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       return;
     }
 
-    // Ensure driver exists in app state (in case newly added in Supabase)
+    // Persist driver session in App state + localStorage until explicit Logout
     onDriverUpdated(verifiedDriverForStep2);
-
-    // Keep login strictly in React component state (never persisted to storage)
-    setLoggedInDriverId(verifiedDriverForStep2.id);
+    onDriverLogin(verifiedDriverForStep2);
 
     setEditName(verifiedDriverForStep2.driver_name);
     setEditPhone(verifiedDriverForStep2.mobile_number);
@@ -223,7 +213,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleDriverLogout = () => {
-    clearDriverSession();
+    resetTransientForms();
+    onDriverLogout();
     setView('general');
   };
 
@@ -408,13 +399,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setView('driver-login-phone');
       return;
     }
-    // Navigating back from Driver Dashboard or Step 1 logs out immediately
-    clearDriverSession();
+    // Keep persistent driver session intact when navigating back to General Settings
+    resetTransientForms();
     setView('general');
   };
 
   const handleCloseModal = () => {
-    clearDriverSession();
+    resetTransientForms();
     setView('general');
     onClose();
   };
@@ -705,7 +696,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
-              {/* Bottom Button: Driver Login */}
+              {/* Bottom Button: Driver Login / Driver Dashboard */}
               <div className="pt-2">
                 <button
                   type="button"
@@ -713,7 +704,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="w-full h-13 rounded-2xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.99] text-[#090D16] font-extrabold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm"
                 >
                   <LogIn className="w-4 h-4 stroke-[2.4]" />
-                  <span>Driver Login</span>
+                  <span>{activeDriver ? `Driver Dashboard (${activeDriver.driver_name})` : 'Driver Login'}</span>
                 </button>
               </div>
             </div>

@@ -7,9 +7,10 @@ import { VehicleImage } from './VehicleImage';
 
 interface DriverCardProps {
   driver: Driver;
+  onCustomerContact?: (driver: Driver, channel: 'call' | 'whatsapp') => void;
 }
 
-export const DriverCard: React.FC<DriverCardProps> = ({ driver }) => {
+export const DriverCard: React.FC<DriverCardProps> = ({ driver, onCustomerContact }) => {
   const isToto = driver.vehicle_type === 'E-Rickshaw (Toto)';
 
   return (
@@ -101,6 +102,7 @@ export const DriverCard: React.FC<DriverCardProps> = ({ driver }) => {
         <div className="mt-4 pt-3.5 border-t border-slate-100 dark:border-slate-800/80 grid grid-cols-2 gap-2.5">
           <a
             href={buildCallUrl(driver.mobile_number)}
+            onClick={() => onCustomerContact?.(driver, 'call')}
             className="h-12 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-[#090D16] font-bold text-sm flex items-center justify-center gap-2 transition-all whitespace-nowrap shadow-sm"
           >
             <PhoneCall className="w-4 h-4 shrink-0" />
@@ -111,6 +113,7 @@ export const DriverCard: React.FC<DriverCardProps> = ({ driver }) => {
             href={buildWhatsAppUrl(driver.whatsapp_number || driver.mobile_number)}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() => onCustomerContact?.(driver, 'whatsapp')}
             className="h-12 rounded-xl bg-[#065F46] hover:bg-[#047857] dark:bg-[#064E3B] dark:hover:bg-[#065F46] active:scale-[0.98] text-white dark:text-emerald-50 border border-emerald-700/20 dark:border-emerald-500/35 font-semibold text-sm flex items-center justify-center gap-2 transition-all whitespace-nowrap"
           >
             <WhatsAppIcon className="w-4 h-4 text-emerald-200 dark:text-emerald-300 shrink-0" />

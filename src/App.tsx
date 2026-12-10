@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Moon, Plus, RefreshCw, Search, Settings, ShieldCheck, Sun, X } from 'lucide-react';
+import { KeyRound, Moon, Navigation, RefreshCw, Search, Settings, ShieldCheck, Sun, X } from 'lucide-react';
 import { AdminDashboardModal } from './components/AdminDashboardModal';
 import { AdminLoginModal } from './components/AdminLoginModal';
 import { AutoLogo } from './components/AutoLogo';
+import { CustomerOtpModal } from './components/CustomerOtpModal';
 import { DriverCard } from './components/DriverCard';
-import { DriverRegistrationModal } from './components/DriverRegistrationModal';
+import { DriverRideOtpModal } from './components/DriverRideOtpModal';
 import { InstallBanner } from './components/InstallBanner';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
@@ -18,6 +19,8 @@ import {
   NEARBY_RADIUS_KM,
   type Coordinates,
 } from './utils/location';
+
+const DRIVER_SESSION_STORAGE_KEY = 'local_auto_ride_driver_session_id';
 
 const FILTER_OPTIONS: { id: FilterOption; label: string }[] = [
   { id: 'all', label: 'All Vehicles' },
@@ -36,8 +39,19 @@ export default function App() {
   const [userCoords, setUserCoords] = useState<Coordinates | null>(null);
   const locationRequestedRef = useRef(false);
 
+  // Persistent Driver Session (stays logged in until explicit Logout)
+  const [loggedInDriverId, setLoggedInDriverId] = useState<string | null>(() => {
+    try {
+      return window.localStorage.getItem(DRIVER_SESSION_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  });
+
   // Modals
-  const [isRegisterOpen, setIsRegisterOpen] = useState(false);
+  const [isCustomerOtpOpen, setIsCustomerOtpOpen] = useState(false);
+  const [otpContactedDriver, setOtpContactedDriver] = useState<Driver | null>(null);
+  const [isDriverRideOtpOpen, setIsDriverRideOtpOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [isAdminLoginOpen, setIsAdminLoginOpen] = useState(false);
@@ -117,6 +131,54 @@ export default function App() {
         .filter((d) => d.is_approved)
         .sort((a, b) => Number(b.is_available) - Number(a.is_available)),
     [drivers],
+  );
+
+  const loggedInDriver = useMemo(
+    () =>
+      loggedInDriverId
+        ? drivers.find((d) => d.id === loggedInDriverId && d.is_approved) ?? null
+        : null,
+    [drivers, loggedInDriverId],
+  );
+
+  // Clear saved session only if the driver record was deleted/unapproved after initial load
+  useEffect(() => {
+    if (!isLoading && loggedInDriverId && drivers.length > 0 && !loggedInDriver) {
+      setLoggedInDriverId(null);
+      try {
+        window.localStorage.removeItem(DRIVER_SESSION_STORAGE_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }, [isLoading, loggedInDriverId, drivers, loggedInDriver]);
+
+  const handleDriverLogin = useCallback((driver: Driver) => {
+    setLoggedInDriverId(driver.id);
+    try {
+      window.localStorage.setItem(DRIVER_SESSION_STORAGE_KEY, driver.id);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleDriverLogout = useCallback(() => {
+    setLoggedInDriverId(null);
+    setIsDriverRideOtpOpen(false);
+    try {
+      window.localStorage.removeItem(DRIVER_SESSION_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleCustomerContact = useCallback(
+    (driver: Driver) => {
+      if (loggedInDriver) return;
+      setOtpContactedDriver(driver);
+      setIsCustomerOtpOpen(true);
+    },
+    [loggedInDriver],
   );
 
   // Background nearest-chauraha sorting for ALL approved drivers (no 2 km cutoff)
@@ -292,15 +354,6 @@ export default function App() {
             >
               <Settings className="w-4 h-4" />
             </button>
-
-            <button
-              type="button"
-              onClick={() => setIsRegisterOpen(true)}
-              className="hidden sm:inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.98] text-[#090D16] text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer shadow-sm"
-            >
-              <Plus className="w-4 h-4 stroke-[2.5]" />
-              Driver Judein
-            </button>
           </div>
         </div>
       </header>
@@ -448,7 +501,11 @@ export default function App() {
             className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"
           >
             {filteredDrivers.map((driver) => (
-              <DriverCard key={driver.id} driver={driver} />
+              <DriverCard
+                key={driver.id}
+                driver={driver}
+                onCustomerContact={loggedInDriver ? undefined : handleCustomerContact}
+              />
             ))}
           </section>
         )}
@@ -478,13 +535,6 @@ export default function App() {
           <div className="flex items-center gap-5 text-xs font-semibold">
             <button
               type="button"
-              onClick={() => setIsRegisterOpen(true)}
-              className="text-slate-700 hover:text-amber-700 dark:text-slate-300 dark:hover:text-[#FACC15] transition-colors cursor-pointer whitespace-nowrap"
-            >
-              + Apna Auto / Toto Jodein
-            </button>
-            <button
-              type="button"
               onClick={() => setIsPrivacyOpen(true)}
               className="inline-flex items-center gap-1.5 text-slate-700 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white transition-colors cursor-pointer whitespace-nowrap"
             >
@@ -495,26 +545,50 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Floating Action Button (+ Driver Judein) in Thumb Zone */}
-      <button
-        type="button"
-        onClick={() => setIsRegisterOpen(true)}
-        className="fixed bottom-5 right-4 sm:right-6 z-30 h-13 px-5 rounded-2xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.97] text-[#090D16] font-extrabold text-sm flex items-center gap-2 shadow-xl shadow-slate-900/20 dark:shadow-black/60 border border-yellow-400/70 dark:border-yellow-200/60 transition-all cursor-pointer whitespace-nowrap"
-      >
-        <Plus className="w-5 h-5 stroke-[2.5]" />
-        <span>Driver Judein</span>
-      </button>
+      {/* Role-Based Floating Action Button in Thumb Zone */}
+      {loggedInDriver ? (
+        <button
+          type="button"
+          onClick={() => setIsDriverRideOtpOpen(true)}
+          className="fixed bottom-5 right-4 sm:right-6 z-30 h-13 px-5 rounded-2xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.97] text-[#090D16] font-extrabold text-sm flex items-center gap-2 shadow-xl shadow-slate-900/20 dark:shadow-black/60 border border-yellow-400/70 dark:border-yellow-200/60 transition-all cursor-pointer whitespace-nowrap"
+        >
+          <Navigation className="w-4 h-4 stroke-[2.5]" />
+          <span>Ride OTP</span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => {
+            setOtpContactedDriver(null);
+            setIsCustomerOtpOpen(true);
+          }}
+          className="fixed bottom-5 right-4 sm:right-6 z-30 h-13 px-5 rounded-2xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.97] text-[#090D16] font-extrabold text-sm flex items-center gap-2 shadow-xl shadow-slate-900/20 dark:shadow-black/60 border border-yellow-400/70 dark:border-yellow-200/60 transition-all cursor-pointer whitespace-nowrap"
+        >
+          <KeyRound className="w-4 h-4 stroke-[2.5]" />
+          <span>Generate OTP</span>
+        </button>
+      )}
 
       {/* Offline Toast Indicator */}
       <OfflineIndicator />
 
-      {/* Driver Self-Registration Modal */}
-      <DriverRegistrationModal
-        isOpen={isRegisterOpen}
-        onClose={() => setIsRegisterOpen(false)}
-        onSubmitted={(newDriver) => {
-          setDrivers((prev) => [newDriver, ...prev]);
+      {/* Customer Pickup OTP Popup (Generate OTP / Auto-OTP on Call & WhatsApp) */}
+      <CustomerOtpModal
+        isOpen={isCustomerOtpOpen}
+        fallbackCoords={userCoords}
+        contactedDriver={otpContactedDriver}
+        onClose={() => {
+          setIsCustomerOtpOpen(false);
+          setOtpContactedDriver(null);
         }}
+        onLocationResolved={(coords) => setUserCoords(coords)}
+      />
+
+      {/* Driver Ride OTP & Google Maps Pickup Navigation Modal */}
+      <DriverRideOtpModal
+        isOpen={isDriverRideOtpOpen}
+        driver={loggedInDriver}
+        onClose={() => setIsDriverRideOtpOpen(false)}
       />
 
       {/* Hidden Admin Login Modal (4-Tap Secret Access) */}
@@ -539,7 +613,10 @@ export default function App() {
       <SettingsModal
         isOpen={isSettingsOpen}
         drivers={drivers}
+        loggedInDriverId={loggedInDriverId}
         onClose={() => setIsSettingsOpen(false)}
+        onDriverLogin={handleDriverLogin}
+        onDriverLogout={handleDriverLogout}
         onDriverUpdated={(updated) => {
           setDrivers((prev) =>
             prev.some((d) => d.id === updated.id)
