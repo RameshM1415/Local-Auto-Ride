@@ -34,7 +34,7 @@ import { RideHistoryModal } from './components/RideHistoryModal';
 import { SettingsModal } from './components/SettingsModal';
 import { SupportCareModal } from './components/SupportCareModal';
 import { useTheme } from './hooks/useTheme';
-import { clearLocalAppCache, fetchAllDrivers, updateDriver } from './services/driverService';
+import { buildCallUrl, clearLocalAppCache, fetchAllDrivers, updateDriver } from './services/driverService';
 import {
   AUTO_EXPIRE_DISTANCE_METERS,
   calculateDistanceMeters,
@@ -690,6 +690,8 @@ export default function App() {
       if (loggedInDriver) {
         if (channel === 'book') {
           setIsDriverRideOtpOpen(true);
+        } else if (channel === 'call') {
+          window.location.href = buildCallUrl(driver.mobile_number);
         }
         return;
       }

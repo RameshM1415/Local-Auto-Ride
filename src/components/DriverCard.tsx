@@ -12,7 +12,7 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
-import { buildCallUrl, buildWhatsAppUrl } from '../services/driverService';
+import { buildWhatsAppUrl } from '../services/driverService';
 import type { Driver } from '../types/driver';
 import { WhatsAppIcon } from './AutoLogo';
 import { VehicleImage } from './VehicleImage';
@@ -152,14 +152,14 @@ export const DriverCard: React.FC<DriverCardProps> = ({ driver, onCustomerContac
 
         {/* 3 Equal-Height Bottom Action Buttons: Call | WhatsApp | Book Ride */}
         <div className="mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800/80 grid grid-cols-3 gap-2">
-          <a
-            href={buildCallUrl(driver.mobile_number)}
+          <button
+            type="button"
             onClick={() => onCustomerContact?.(driver, 'call')}
-            className="h-11 rounded-xl bg-white hover:bg-blue-50 dark:bg-[#111827] dark:hover:bg-blue-950/40 active:scale-[0.98] border-[1.5px] border-blue-600 dark:border-blue-500 text-blue-600 dark:text-blue-400 font-semibold text-xs sm:text-[13px] flex items-center justify-center gap-1.5 transition-all whitespace-nowrap"
+            className="h-11 rounded-xl bg-white hover:bg-blue-50 dark:bg-[#111827] dark:hover:bg-blue-950/40 active:scale-[0.98] border-[1.5px] border-blue-600 dark:border-blue-500 text-blue-600 dark:text-blue-400 font-semibold text-xs sm:text-[13px] flex items-center justify-center gap-1.5 transition-all whitespace-nowrap cursor-pointer"
           >
             <PhoneCall className="w-3.5 h-3.5 shrink-0" />
             <span>Call</span>
-          </a>
+          </button>
 
           <a
             href={buildWhatsAppUrl(driver.whatsapp_number || driver.mobile_number)}
