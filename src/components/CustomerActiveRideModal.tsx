@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   ExternalLink,
+  Flag,
   KeyRound,
   Loader2,
   MapPin,
@@ -220,7 +221,7 @@ export const CustomerActiveRideModal: React.FC<CustomerActiveRideModalProps> = (
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
                   Jaise hi driver yeh OTP dalega, aapke phone par full-screen Incoming Ride Call
-                  Alert bajega.
+                  Alert bajega. Yeh unused OTP 30 minute tak valid rahega.
                 </p>
               </div>
 
@@ -355,8 +356,23 @@ export const CustomerActiveRideModal: React.FC<CustomerActiveRideModalProps> = (
                 </div>
               </a>
 
-              {/* Safety, Share & Cancel Controls */}
+              {/* Safety, Share & Manual Ride Complete / Cancel Controls */}
               <div className="space-y-2.5 pt-1">
+                {/* Manual Ride Start / Complete Button */}
+                <button
+                  type="button"
+                  disabled={isCancelling}
+                  onClick={handleCancelClick}
+                  className="w-full h-12 rounded-xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.99] text-[#090D16] font-extrabold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60 shadow-xs"
+                >
+                  {isCancelling ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Flag className="w-4 h-4 stroke-[2.4]" />
+                  )}
+                  <span>Ride Shuru / Complete Ride</span>
+                </button>
+
                 {/* Share Ride on WhatsApp */}
                 <a
                   href={whatsappShareUrl}

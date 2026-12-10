@@ -316,8 +316,8 @@ export const DriverRideOtpModal: React.FC<DriverRideOtpModalProps> = ({
                     {activeBooking.customer_lat.toFixed(6)}, {activeBooking.customer_lng.toFixed(6)}
                   </p>
                   <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                    OTP Time: {formatCreatedTime(activeBooking.created_at)} · 10m pahunchne par
-                    auto-complete
+                    OTP Time: {formatCreatedTime(activeBooking.created_at)} · 5 min suraksha window
+                    ke baad 10m par auto-complete
                   </p>
                 </div>
               </div>
@@ -339,17 +339,17 @@ export const DriverRideOtpModal: React.FC<DriverRideOtpModalProps> = ({
                 type="button"
                 disabled={isCompleting}
                 onClick={handleCompleteClick}
-                className="w-full h-11 rounded-xl bg-red-50 hover:bg-red-100 dark:bg-red-500/15 dark:hover:bg-red-500/25 border border-red-200 dark:border-red-500/35 text-red-700 dark:text-red-300 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                className="w-full h-12 rounded-xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.99] text-[#090D16] font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60 shadow-xs"
               >
                 {isCompleting ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Completing Ride...</span>
+                    <span>Updating Ride Status...</span>
                   </>
                 ) : (
                   <>
-                    <Flag className="w-4 h-4" />
-                    <span>Complete Ride</span>
+                    <Flag className="w-4 h-4 stroke-[2.4]" />
+                    <span>Ride Shuru / Complete Ride</span>
                   </>
                 )}
               </button>

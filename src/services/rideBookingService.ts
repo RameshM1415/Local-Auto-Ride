@@ -3,9 +3,13 @@ import type { Driver } from '../types/driver';
 import { calculateDistanceKm, hasValidCoordinates, type Coordinates } from '../utils/location';
 
 const LOCAL_BOOKINGS_KEY = 'local_auto_ride_bookings_v1';
+const ACCEPTED_AT_MAP_KEY = 'local_auto_ride_accepted_at_v1';
 export const ACTIVE_CUSTOMER_BOOKING_KEY = 'active_customer_booking_id';
 export const ACTIVE_DRIVER_BOOKING_KEY = 'active_driver_booking_id';
 export const AUTO_EXPIRE_DISTANCE_METERS = 10;
+export const MIN_ACCEPTED_PROTECTION_MS = 5 * 60 * 1000; // 5 minutes (300,000 ms)
+export const MAX_AUTO_EXPIRE_GPS_ACCURACY_METERS = 25;
+export const PENDING_OTP_VALIDITY_MS = 30 * 60 * 1000; // 30 minutes
 
 export type RideBookingStatus = 'pending' | 'accepted' | 'expired';
 
@@ -110,6 +114,83 @@ export function clearActiveDriverBookingId(): void {
   } catch {
     // Ignore storage errors
   }
+}
+
+function readAcceptedAtMap(): Record<string, number> {
+  try {
+    const raw = window.localStorage.getItem(ACCEPTED_AT_MAP_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const result: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      const ts = Number(v);
+      if (Number.isFinite(ts) && ts > 0) {
+        result[k] = ts;
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function writeAcceptedAtMap(map: Record<string, number>): void {
+  try {
+    // Keep only the 30 most recent entries to prevent unbounded storage growth
+    const entries = Object.entries(map)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 30);
+    window.localStorage.setItem(ACCEPTED_AT_MAP_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function setRideAcceptedAt(bookingId: string, timestamp: number = Date.now()): number {
+  if (!bookingId) return timestamp;
+  const map = readAcceptedAtMap();
+  map[bookingId] = timestamp;
+  writeAcceptedAtMap(map);
+  return timestamp;
+}
+
+export function ensureRideAcceptedAt(bookingId: string): number {
+  if (!bookingId) return Date.now();
+  const map = readAcceptedAtMap();
+  if (typeof map[bookingId] === 'number' && Number.isFinite(map[bookingId])) {
+    return map[bookingId];
+  }
+  const now = Date.now();
+  map[bookingId] = now;
+  writeAcceptedAtMap(map);
+  return now;
+}
+
+export function clearRideAcceptedAt(bookingId: string): void {
+  if (!bookingId) return;
+  const map = readAcceptedAtMap();
+  if (bookingId in map) {
+    delete map[bookingId];
+    writeAcceptedAtMap(map);
+  }
+}
+
+export function hasPassedAcceptedProtectionWindow(
+  acceptedAt: number,
+  now: number = Date.now(),
+): boolean {
+  return Number.isFinite(acceptedAt) && now - acceptedAt >= MIN_ACCEPTED_PROTECTION_MS;
+}
+
+export function isPendingBookingExpired(
+  booking: Pick<RideBooking, 'status' | 'created_at'>,
+  now: number = Date.now(),
+): boolean {
+  if (booking.status !== 'pending') return false;
+  const createdMs = Date.parse(booking.created_at);
+  if (!Number.isFinite(createdMs)) return false;
+  return now - createdMs > PENDING_OTP_VALIDITY_MS;
 }
 
 function readLocalBookings(): RideBooking[] {
@@ -325,6 +406,15 @@ export async function acceptRideBookingByPin(
         };
       }
 
+      if (isPendingBookingExpired(matched)) {
+        void expireRideBooking(matched.id);
+        return {
+          booking: null,
+          error:
+            'Yeh OTP 30 minute purana ho kar expire ho chuka hai. Kripya customer se naya OTP banwayein.',
+        };
+      }
+
       const { data: updatedRows, error: updateError } = await supabase
         .from(RIDE_BOOKINGS_TABLE)
         .update(acceptPatch)
@@ -354,6 +444,7 @@ export async function acceptRideBookingByPin(
         };
       }
 
+      setRideAcceptedAt(updated.id, Date.now());
       upsertLocalBooking(updated);
       setActiveDriverBookingId(updated.id);
       return { booking: updated, error: '' };
@@ -381,10 +472,20 @@ export async function acceptRideBookingByPin(
     };
   }
 
+  if (isPendingBookingExpired(matchedLocal)) {
+    void expireRideBooking(matchedLocal.id);
+    return {
+      booking: null,
+      error:
+        'Yeh OTP 30 minute purana ho kar expire ho chuka hai. Kripya customer se naya OTP banwayein.',
+    };
+  }
+
   const updatedLocal: RideBooking = {
     ...matchedLocal,
     ...acceptPatch,
   };
+  setRideAcceptedAt(updatedLocal.id, Date.now());
   upsertLocalBooking(updatedLocal);
   setActiveDriverBookingId(updatedLocal.id);
   return { booking: updatedLocal, error: '' };
@@ -434,6 +535,7 @@ export async function updateDriverBookingLocation(
 
 export async function expireRideBooking(bookingId: string): Promise<RideBooking | null> {
   if (!bookingId) return null;
+  clearRideAcceptedAt(bookingId);
 
   const patch = {
     status: 'expired' as const,

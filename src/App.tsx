@@ -20,12 +20,17 @@ import {
   clearActiveCustomerBookingId,
   clearActiveDriverBookingId,
   createRideBooking,
+  ensureRideAcceptedAt,
   expireRideBooking,
   fetchRideBookingById,
   getActiveCustomerBookingId,
   getActiveDriverBookingId,
+  hasPassedAcceptedProtectionWindow,
+  isPendingBookingExpired,
+  MAX_AUTO_EXPIRE_GPS_ACCURACY_METERS,
   setActiveCustomerBookingId,
   setActiveDriverBookingId,
+  setRideAcceptedAt,
   updateDriverBookingLocation,
   type RideBooking,
 } from './services/rideBookingService';
@@ -48,6 +53,41 @@ import {
 
 const DRIVER_SESSION_STORAGE_KEY = 'local_auto_ride_driver_session_id';
 const RIDE_EXPIRED_MESSAGE = 'Ride Shuru / OTP Expire Ho Gaya';
+const PENDING_OTP_EXPIRED_MESSAGE =
+  'OTP 30 minute baad expire ho gaya. Nayi ride ke liye naya OTP banayein.';
+
+interface AccurateGpsReading extends Coordinates {
+  accuracy: number;
+}
+
+function readHighAccuracyGpsOnce(timeoutMs = 4500): Promise<AccurateGpsReading | null> {
+  return new Promise((resolve) => {
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      resolve(null);
+      return;
+    }
+    try {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const { latitude, longitude, accuracy } = pos.coords;
+          if (hasValidCoordinates(latitude, longitude)) {
+            resolve({
+              latitude,
+              longitude,
+              accuracy: Number.isFinite(accuracy) ? accuracy : Number.POSITIVE_INFINITY,
+            });
+          } else {
+            resolve(null);
+          }
+        },
+        () => resolve(null),
+        { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 4000 },
+      );
+    } catch {
+      resolve(null);
+    }
+  });
+}
 
 const FILTER_OPTIONS: { id: FilterOption; label: string }[] = [
   { id: 'all', label: 'All Vehicles' },
@@ -327,7 +367,10 @@ export default function App() {
     };
   }, []);
 
-  // Customer Mode: Poll active_customer_booking_id every 3 seconds for 'accepted' / 'expired' + 10m auto-expire
+  // Customer Mode: Poll active_customer_booking_id every 3 seconds
+  // - Unused pending OTP stays valid for 30 minutes
+  // - Minimum 5-minute (300s) protection window after acceptance before 10m proximity auto-expire
+  // - Proximity auto-expire requires valid GPS coordinates AND accuracy <= 25m
   useEffect(() => {
     if (!activeCustomerBookingId || loggedInDriver) {
       return;
@@ -339,31 +382,19 @@ export default function App() {
       const latest = await fetchRideBookingById(activeCustomerBookingId);
       if (isCancelled || !latest) return;
 
-      // 10-Meter Auto-Expire Check while accepted
-      if (
-        latest.status === 'accepted' &&
-        hasValidCoordinates(latest.driver_lat, latest.driver_lng)
-      ) {
-        const distMeters = calculateDistanceMeters(
-          latest.driver_lat!,
-          latest.driver_lng!,
-          latest.customer_lat,
-          latest.customer_lng,
-        );
-        if (distMeters <= AUTO_EXPIRE_DISTANCE_METERS) {
-          await expireRideBooking(latest.id);
-          if (isCancelled) return;
-          stopIncomingRingtone();
-          void releaseScreenWakeLock();
-          clearActiveCustomerBookingId();
-          setActiveCustomerBookingIdState(null);
-          setActiveCustomerBooking({ ...latest, status: 'expired' });
-          setIncomingCallBooking(null);
-          ringingCustomerCallIdRef.current = null;
-          setCustomerExpiredMessage(RIDE_EXPIRED_MESSAGE);
-          setIsCustomerActiveRideOpen(true);
-          return;
-        }
+      // Unused pending OTP expires only after 30 minutes
+      if (latest.status === 'pending' && isPendingBookingExpired(latest)) {
+        await expireRideBooking(latest.id);
+        if (isCancelled) return;
+        stopIncomingRingtone();
+        void releaseScreenWakeLock();
+        clearActiveCustomerBookingId();
+        setActiveCustomerBookingIdState(null);
+        setActiveCustomerBooking({ ...latest, status: 'expired' });
+        setIncomingCallBooking(null);
+        ringingCustomerCallIdRef.current = null;
+        setCustomerExpiredMessage(PENDING_OTP_EXPIRED_MESSAGE);
+        return;
       }
 
       if (latest.status === 'expired') {
@@ -376,6 +407,48 @@ export default function App() {
         ringingCustomerCallIdRef.current = null;
         setCustomerExpiredMessage(RIDE_EXPIRED_MESSAGE);
         return;
+      }
+
+      if (latest.status === 'accepted') {
+        // Record exact acceptedAt timestamp on first observation of 'accepted'
+        const acceptedAt = ensureRideAcceptedAt(latest.id);
+
+        // Only run 10m proximity auto-expire AFTER minimum 5-minute (300,000 ms) protection window
+        if (
+          hasPassedAcceptedProtectionWindow(acceptedAt) &&
+          hasValidCoordinates(latest.driver_lat, latest.driver_lng)
+        ) {
+          const customerGps = await readHighAccuracyGpsOnce(4000);
+          if (isCancelled) return;
+
+          if (
+            customerGps &&
+            Number.isFinite(customerGps.accuracy) &&
+            customerGps.accuracy <= MAX_AUTO_EXPIRE_GPS_ACCURACY_METERS &&
+            hasValidCoordinates(customerGps.latitude, customerGps.longitude)
+          ) {
+            const distMeters = calculateDistanceMeters(
+              latest.driver_lat!,
+              latest.driver_lng!,
+              customerGps.latitude,
+              customerGps.longitude,
+            );
+            if (distMeters <= AUTO_EXPIRE_DISTANCE_METERS) {
+              await expireRideBooking(latest.id);
+              if (isCancelled) return;
+              stopIncomingRingtone();
+              void releaseScreenWakeLock();
+              clearActiveCustomerBookingId();
+              setActiveCustomerBookingIdState(null);
+              setActiveCustomerBooking({ ...latest, status: 'expired' });
+              setIncomingCallBooking(null);
+              ringingCustomerCallIdRef.current = null;
+              setCustomerExpiredMessage(RIDE_EXPIRED_MESSAGE);
+              setIsCustomerActiveRideOpen(true);
+              return;
+            }
+          }
+        }
       }
 
       setActiveCustomerBooking(latest);
@@ -408,33 +481,15 @@ export default function App() {
     };
   }, [activeCustomerBookingId, loggedInDriver]);
 
-  // Driver Mode: Poll active_driver_booking_id & update live driver GPS every 5 seconds + 10m auto-expire
+  // Driver Mode: Poll active_driver_booking_id & update live driver GPS every 5 seconds
+  // - Minimum 5-minute (300s) protection window after acceptance before 10m proximity auto-expire
+  // - Proximity auto-expire requires valid GPS coordinates AND accuracy <= 25m
   useEffect(() => {
     if (!loggedInDriver || !activeDriverBookingId) {
       return;
     }
 
     let isCancelled = false;
-
-    const readDriverGpsOnce = (): Promise<Coordinates | null> =>
-      new Promise((resolve) => {
-        if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
-          resolve(null);
-          return;
-        }
-        try {
-          navigator.geolocation.getCurrentPosition(
-            (pos) => {
-              const { latitude, longitude } = pos.coords;
-              resolve(hasValidCoordinates(latitude, longitude) ? { latitude, longitude } : null);
-            },
-            () => resolve(null),
-            { enableHighAccuracy: true, timeout: 4500, maximumAge: 4000 },
-          );
-        } catch {
-          resolve(null);
-        }
-      });
 
     const syncDriverLiveRide = async () => {
       const latest = await fetchRideBookingById(activeDriverBookingId);
@@ -454,8 +509,9 @@ export default function App() {
         return;
       }
 
+      const acceptedAt = ensureRideAcceptedAt(latest.id);
       let currentBooking = latest;
-      const gps = await readDriverGpsOnce();
+      const gps = await readHighAccuracyGpsOnce(4500);
       if (isCancelled) return;
 
       if (gps) {
@@ -466,11 +522,18 @@ export default function App() {
         }
       }
 
-      // 10-Meter Auto-Expire Check between driver_lat/lng and customer_lat/lng
-      if (hasValidCoordinates(currentBooking.driver_lat, currentBooking.driver_lng)) {
+      // Proximity auto-expire ONLY after 5-minute protection window + accurate GPS (<= 25m)
+      if (
+        hasPassedAcceptedProtectionWindow(acceptedAt) &&
+        gps &&
+        Number.isFinite(gps.accuracy) &&
+        gps.accuracy <= MAX_AUTO_EXPIRE_GPS_ACCURACY_METERS &&
+        hasValidCoordinates(gps.latitude, gps.longitude) &&
+        hasValidCoordinates(currentBooking.customer_lat, currentBooking.customer_lng)
+      ) {
         const distMeters = calculateDistanceMeters(
-          currentBooking.driver_lat!,
-          currentBooking.driver_lng!,
+          gps.latitude,
+          gps.longitude,
           currentBooking.customer_lat,
           currentBooking.customer_lng,
         );
@@ -502,6 +565,7 @@ export default function App() {
 
   const handleAcceptIncomingCall = useCallback(() => {
     if (!incomingCallBooking) return;
+    ensureRideAcceptedAt(incomingCallBooking.id);
     stopIncomingRingtone();
     void releaseScreenWakeLock();
     answeredCustomerCallIdRef.current = incomingCallBooking.id;
@@ -547,6 +611,7 @@ export default function App() {
   }, [activeCustomerBooking, activeCustomerBookingId]);
 
   const handleDriverAcceptBooking = useCallback((booking: RideBooking) => {
+    setRideAcceptedAt(booking.id, Date.now());
     setActiveDriverBookingId(booking.id);
     setActiveDriverBookingIdState(booking.id);
     setActiveDriverBooking(booking);
