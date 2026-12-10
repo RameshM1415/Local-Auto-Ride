@@ -35,6 +35,7 @@ import {
   XCircle,
   Zap,
 } from 'lucide-react';
+import { useBackHandler } from '../hooks/useBackHandler';
 import { SUPABASE_SETUP_SQL } from '../lib/supabase';
 import {
   approveDriverApplication,
@@ -313,6 +314,12 @@ export const VerificationPortalModal: React.FC<VerificationPortalModalProps> = (
       );
     });
   }, [liveDrivers, normalizedQuery, normalizedPhoneDigits, appApproverByPhone]);
+
+  useBackHandler(
+    'verification-photo-lightbox',
+    isOpen && zoomedPhoto !== null,
+    () => setZoomedPhoto(null),
+  );
 
   if (!isOpen) return null;
 

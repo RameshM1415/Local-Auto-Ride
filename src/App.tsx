@@ -36,6 +36,7 @@ import { RideHistoryModal } from './components/RideHistoryModal';
 import { SettingsModal } from './components/SettingsModal';
 import { SupportCareModal } from './components/SupportCareModal';
 import { VerificationPortalModal } from './components/VerificationPortalModal';
+import { useBackHandler } from './hooks/useBackHandler';
 import { useTheme } from './hooks/useTheme';
 import {
   clearLoggedInAgent,
@@ -879,6 +880,33 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleCloseCustomerActiveRide = () => {
+    setIsCustomerActiveRideOpen(false);
+    if (customerExpiredMessage) {
+      setCustomerExpiredMessage('');
+      setActiveCustomerBooking(null);
+    }
+  };
+
+  // Global Android hardware Back button & side-swipe gesture stack for all top-level modals/overlays
+  useBackHandler('support-care', isSupportCareOpen, () => setIsSupportCareOpen(false));
+  useBackHandler('ride-history', isRideHistoryOpen, () => setIsRideHistoryOpen(false));
+  useBackHandler('customer-otp', isCustomerOtpOpen, handleCloseCustomerOtp);
+  useBackHandler('driver-ride-otp', isDriverRideOtpOpen, () => setIsDriverRideOtpOpen(false));
+  useBackHandler('customer-active-ride', isCustomerActiveRideOpen, handleCloseCustomerActiveRide);
+  useBackHandler('incoming-ride-alert', incomingCallBooking !== null, () => {
+    void handleDeclineIncomingCall();
+  });
+  useBackHandler('admin-login', isAdminLoginOpen, () => setIsAdminLoginOpen(false));
+  useBackHandler('admin-dashboard', isAdminDashboardOpen, () => setIsAdminDashboardOpen(false));
+  useBackHandler('settings-modal', isSettingsOpen, () => setIsSettingsOpen(false));
+  useBackHandler('agent-dashboard', isAgentDashboardOpen, () => setIsAgentDashboardOpen(false));
+  useBackHandler('driver-joining', isDriverJoiningOpen, () => setIsDriverJoiningOpen(false));
+  useBackHandler('verification-portal', isVerificationPortalOpen, () =>
+    setIsVerificationPortalOpen(false),
+  );
+  useBackHandler('privacy-policy', isPrivacyOpen, () => setIsPrivacyOpen(false));
+
   const activeBottomTab: 'home' | 'rides' | 'history' | 'profile' = isSettingsOpen
     ? 'profile'
     : isRideHistoryOpen
@@ -1351,13 +1379,7 @@ export default function App() {
         isOpen={isCustomerActiveRideOpen}
         booking={activeCustomerBooking}
         expiredMessage={customerExpiredMessage}
-        onClose={() => {
-          setIsCustomerActiveRideOpen(false);
-          if (customerExpiredMessage) {
-            setCustomerExpiredMessage('');
-            setActiveCustomerBooking(null);
-          }
-        }}
+        onClose={handleCloseCustomerActiveRide}
         onCancelRide={handleCustomerCancelRide}
       />
 

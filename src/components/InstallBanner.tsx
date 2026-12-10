@@ -1,11 +1,18 @@
 import React, { useState } from 'react';
 import { Download, Share, Smartphone, X } from 'lucide-react';
+import { useBackHandler } from '../hooks/useBackHandler';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 export const InstallBanner: React.FC = () => {
   const { isInstallable, isInstalled, isIOS, isDismissed, install, dismissBanner } =
     usePWAInstall();
   const [showGuideModal, setShowGuideModal] = useState(false);
+
+  useBackHandler(
+    'pwa-install-guide',
+    !isInstalled && !isDismissed && showGuideModal,
+    () => setShowGuideModal(false),
+  );
 
   if (isInstalled || isDismissed) {
     return null;

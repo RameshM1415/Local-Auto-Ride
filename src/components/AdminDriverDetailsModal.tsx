@@ -17,6 +17,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { useBackHandler } from '../hooks/useBackHandler';
 import {
   fetchApplicationStatusByPhone,
   getPermanentDriverIdFromPhone,
@@ -111,6 +112,12 @@ export const AdminDriverDetailsModal: React.FC<AdminDriverDetailsModalProps> = (
       cancelled = true;
     };
   }, [driver, initialApplication]);
+
+  useBackHandler(
+    'admin-driver-details-lightbox',
+    driver !== null && lightboxImage !== null,
+    () => setLightboxImage(null),
+  );
 
   if (!driver) return null;
 

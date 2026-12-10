@@ -17,6 +17,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
+import { useBackHandler } from '../hooks/useBackHandler';
 import { isSupabaseConfigured, SUPABASE_SETUP_SQL } from '../lib/supabase';
 import {
   createVerificationAgent,
@@ -153,6 +154,13 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
       cancelled = true;
     };
   }, [isOpen]);
+
+  useBackHandler('admin-edit-driver', isOpen && editingDriver !== null, () =>
+    setEditingDriver(null),
+  );
+  useBackHandler('admin-driver-details', isOpen && detailsDriver !== null, () =>
+    setDetailsDriver(null),
+  );
 
   if (!isOpen) return null;
 

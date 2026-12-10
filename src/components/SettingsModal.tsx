@@ -32,6 +32,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
+import { useBackHandler } from '../hooks/useBackHandler';
 import {
   authenticateVerificationAgent,
   findVerificationAgentByPhone,
@@ -197,6 +198,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setEditWhatsapp(activeDriver.whatsapp_number || '');
     setEditStand(activeDriver.stand_area);
   }, [activeDriver, view]);
+
+  // Hardware Back / side-swipe support for nested views inside Settings
+  useBackHandler(
+    'settings-subview-phone',
+    isOpen && (view === 'driver-login-phone' || view === 'driver-login-pin'),
+    () => {
+      resetTransientForms();
+      setView('general');
+    },
+  );
+  useBackHandler('settings-subview-pin', isOpen && view === 'driver-login-pin', () => {
+    setVerifiedDriverForStep2(null);
+    setVerifiedAgentForStep2(null);
+    setLoginPin('');
+    setShowPin(false);
+    setLoginError('');
+    setView('driver-login-phone');
+  });
+  useBackHandler('settings-subview-dashboard', isOpen && view === 'driver-dashboard', () => {
+    resetTransientForms();
+    setView('general');
+  });
 
   if (!isOpen) return null;
 

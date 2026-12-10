@@ -23,6 +23,7 @@ import {
   XCircle,
   Zap,
 } from 'lucide-react';
+import { useBackHandler } from '../hooks/useBackHandler';
 import {
   approveDriverApplication,
   buildApplicantWhatsAppVerifyUrl,
@@ -134,6 +135,12 @@ export const AgentDashboardModal: React.FC<AgentDashboardModalProps> = ({
       );
     });
   }, [applications, searchQuery]);
+
+  useBackHandler(
+    'agent-photo-lightbox',
+    isOpen && Boolean(agent) && zoomedPhoto !== null,
+    () => setZoomedPhoto(null),
+  );
 
   if (!isOpen || !agent) return null;
 
