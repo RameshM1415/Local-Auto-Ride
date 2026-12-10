@@ -207,6 +207,14 @@ function readLocalBookings(): RideBooking[] {
   }
 }
 
+export function getRecentRideHistory(): RideBooking[] {
+  return readLocalBookings().sort((a, b) => {
+    const tA = Date.parse(a.created_at) || 0;
+    const tB = Date.parse(b.created_at) || 0;
+    return tB - tA;
+  });
+}
+
 function writeLocalBookings(bookings: RideBooking[]): void {
   try {
     window.localStorage.setItem(LOCAL_BOOKINGS_KEY, JSON.stringify(bookings.slice(0, 50)));

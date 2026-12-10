@@ -9,7 +9,7 @@
 
   html {
     font-family: var(--font-sans);
-    background-color: #F8FAFC;
+    background-color: #F4F7FB;
     color: #0F172A;
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
@@ -21,7 +21,7 @@
   }
 
   body {
-    background-color: #F8FAFC;
+    background-color: #F4F7FB;
     color: #0F172A;
     overflow-x: hidden;
   }

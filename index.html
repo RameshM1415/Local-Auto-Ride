@@ -1,24 +1,24 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Local Auto Ride — Apne Area Ka Auto &amp; Toto Turant Bulayein</title>
+    <title>Local Auto Ride — Apne Area Ka Auto &amp; Toto Turant Book Kare</title>
     <meta
       name="description"
-      content="Apne Area Ka Auto &amp; Toto Turant Bulayein. Find and directly call nearby E-Rickshaw (Toto) and Auto Rickshaw drivers in Indian towns and villages."
+      content="Apne Area Ka Auto &amp; Toto Turant Book Kare. Find and directly call nearby E-Rickshaw (Toto) and Auto Rickshaw drivers in Indian towns and villages."
     />
     <meta property="og:title" content="Local Auto Ride" />
     <meta
       property="og:description"
-      content="Apne Area Ka Auto &amp; Toto Turant Bulayein — Direct call &amp; WhatsApp directory for local E-Rickshaw and Auto Rickshaw drivers."
+      content="Apne Area Ka Auto &amp; Toto Turant Book Kare — Direct call &amp; WhatsApp directory for local E-Rickshaw and Auto Rickshaw drivers."
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#FACC15" />
+    <meta name="theme-color" content="#F4F7FB" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Auto Ride" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
@@ -31,17 +31,17 @@
     <script>
       (function () {
         try {
-          var saved = localStorage.getItem('local_auto_ride_theme');
-          if (saved === 'light') {
-            document.documentElement.classList.remove('dark');
-          } else {
+          var saved = localStorage.getItem('local_auto_ride_theme_v2');
+          if (saved === 'dark') {
             document.documentElement.classList.add('dark');
+          } else {
+            document.documentElement.classList.remove('dark');
           }
         } catch (e) {}
       })();
     </script>
   </head>
-  <body class="bg-slate-50 dark:bg-[#090D16] text-slate-900 dark:text-slate-100 antialiased selection:bg-[#FACC15] selection:text-[#090D16] transition-colors duration-200">
+  <body class="bg-[#F4F7FB] dark:bg-[#090D16] text-[#0F172A] dark:text-slate-100 antialiased selection:bg-[#FACC15] selection:text-[#0F172A] transition-colors duration-200">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

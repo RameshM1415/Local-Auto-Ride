@@ -1,5 +1,23 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { KeyRound, Moon, Navigation, RefreshCw, Search, Settings, ShieldCheck, Sun, X } from 'lucide-react';
+import {
+  CarFront,
+  CheckCircle2,
+  Clock,
+  Home,
+  KeyRound,
+  MapPin,
+  Moon,
+  Navigation,
+  RefreshCw,
+  Search,
+  Settings,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sun,
+  User,
+  X,
+  Zap,
+} from 'lucide-react';
 import { AdminDashboardModal } from './components/AdminDashboardModal';
 import { AdminLoginModal } from './components/AdminLoginModal';
 import { AutoLogo } from './components/AutoLogo';
@@ -11,6 +29,7 @@ import { IncomingRideCallOverlay } from './components/IncomingRideCallOverlay';
 import { InstallBanner } from './components/InstallBanner';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
+import { RideHistoryModal } from './components/RideHistoryModal';
 import { SettingsModal } from './components/SettingsModal';
 import { useTheme } from './hooks/useTheme';
 import { clearLocalAppCache, fetchAllDrivers } from './services/driverService';
@@ -25,6 +44,7 @@ import {
   fetchRideBookingById,
   getActiveCustomerBookingId,
   getActiveDriverBookingId,
+  getRecentRideHistory,
   hasPassedAcceptedProtectionWindow,
   isPendingBookingExpired,
   MAX_AUTO_EXPIRE_GPS_ACCURACY_METERS,
@@ -144,6 +164,8 @@ export default function App() {
 
   // Other Modals
   const [isDriverRideOtpOpen, setIsDriverRideOtpOpen] = useState(false);
+  const [isRideHistoryOpen, setIsRideHistoryOpen] = useState(false);
+  const [rideHistoryList, setRideHistoryList] = useState<RideBooking[]>([]);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [isAdminLoginOpen, setIsAdminLoginOpen] = useState(false);
@@ -630,8 +652,13 @@ export default function App() {
   }, [activeDriverBooking, activeDriverBookingId]);
 
   const handleCustomerContact = useCallback(
-    (driver: Driver) => {
-      if (loggedInDriver) return;
+    (driver: Driver, channel: 'call' | 'whatsapp' | 'book') => {
+      if (loggedInDriver) {
+        if (channel === 'book') {
+          setIsDriverRideOtpOpen(true);
+        }
+        return;
+      }
       void triggerGeneratePickupOtp(driver);
     },
     [loggedInDriver, triggerGeneratePickupOtp],
@@ -755,36 +782,91 @@ export default function App() {
     setActiveFilter('all');
   };
 
+  const hasActiveRideBadge = loggedInDriver
+    ? Boolean(activeDriverBooking && activeDriverBooking.status === 'accepted')
+    : Boolean(
+        activeCustomerBooking &&
+          (activeCustomerBooking.status === 'accepted' ||
+            activeCustomerBooking.status === 'pending'),
+      );
+
+  const openActiveRideScreen = () => {
+    setIsRideHistoryOpen(false);
+    setIsSettingsOpen(false);
+    if (loggedInDriver) {
+      setIsDriverRideOtpOpen(true);
+    } else {
+      setIsCustomerActiveRideOpen(true);
+    }
+  };
+
+  const openRideHistoryScreen = () => {
+    setRideHistoryList(getRecentRideHistory());
+    setIsCustomerActiveRideOpen(false);
+    setIsSettingsOpen(false);
+    setIsRideHistoryOpen(true);
+  };
+
+  const openHomeScreen = () => {
+    setIsCustomerActiveRideOpen(false);
+    setIsRideHistoryOpen(false);
+    setIsSettingsOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const activeBottomTab: 'home' | 'rides' | 'history' | 'profile' = isSettingsOpen
+    ? 'profile'
+    : isRideHistoryOpen
+      ? 'history'
+      : isCustomerActiveRideOpen || isDriverRideOtpOpen
+        ? 'rides'
+        : 'home';
+
+  const getFilterIcon = (id: FilterOption) => {
+    switch (id) {
+      case 'all':
+        return <CarFront className="w-4 h-4 shrink-0" />;
+      case 'E-Rickshaw (Toto)':
+        return <Zap className="w-3.5 h-3.5 shrink-0" />;
+      case 'Auto Rickshaw':
+        return <Navigation className="w-3.5 h-3.5 shrink-0" />;
+      case 'available':
+        return <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />;
+    }
+  };
+
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-[#090D16] text-slate-900 dark:text-slate-100 transition-colors duration-200">
+    <div className="min-h-screen flex flex-col bg-[#F4F7FB] dark:bg-[#090D16] text-[#0F172A] dark:text-slate-100 transition-colors duration-200">
       {/* Sticky Top Header */}
-      <header className="sticky top-0 z-30 bg-white/95 dark:bg-[#090D16]/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800/80 transition-colors">
-        <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-30 bg-white/95 dark:bg-[#090D16]/95 backdrop-blur-md border-b border-[#E2E8F0] dark:border-slate-800/80 transition-colors">
+        <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
           {/* Brand Area (4-tap within 2s unlocks Admin Login) */}
           <button
             type="button"
             onClick={handleSecretHeaderTap}
             className="flex items-center gap-3 text-left min-w-0 select-none focus:outline-none cursor-pointer"
           >
-            <AutoLogo className="w-10 h-10 shrink-0" />
+            <div className="w-10 h-10 rounded-2xl overflow-hidden shadow-xs shrink-0">
+              <AutoLogo className="w-10 h-10" />
+            </div>
             <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight truncate">
+              <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-[#0F172A] dark:text-white leading-tight truncate">
                 Local Auto Ride
               </h1>
-              <p className="text-[11px] sm:text-xs font-semibold text-amber-700 dark:text-[#FACC15] leading-tight truncate mt-0.5">
-                Apne Area Ka Auto &amp; Toto Turant Bulayein
+              <p className="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 leading-tight truncate mt-0.5">
+                Apne Area Ka Auto &amp; Toto Turant Book Kare
               </p>
             </div>
           </button>
 
-          {/* Right Actions: Theme Toggle + Refresh + Desktop Register */}
+          {/* Right Actions: 3 Circular Icon Buttons (Dark/Light, Refresh, Settings) */}
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               title={isDark ? 'Light Mode' : 'Dark Mode'}
-              className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#111827] dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 hover:text-slate-950 dark:text-slate-300 dark:hover:text-[#FACC15] flex items-center justify-center transition-colors cursor-pointer"
+              className="w-10 h-10 rounded-full bg-[#F4F7FB] hover:bg-slate-200/80 dark:bg-[#111827] dark:hover:bg-slate-800 border border-[#E2E8F0] dark:border-slate-800 text-[#0F172A] dark:text-slate-200 hover:text-blue-600 dark:hover:text-[#FACC15] flex items-center justify-center transition-colors cursor-pointer"
             >
               {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
@@ -794,10 +876,10 @@ export default function App() {
               onClick={() => loadDrivers(true)}
               aria-label="Refresh driver list"
               title="Refresh list"
-              className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#111827] dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              className="w-10 h-10 rounded-full bg-[#F4F7FB] hover:bg-slate-200/80 dark:bg-[#111827] dark:hover:bg-slate-800 border border-[#E2E8F0] dark:border-slate-800 text-[#0F172A] dark:text-slate-200 hover:text-blue-600 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
             >
               <RefreshCw
-                className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-amber-600 dark:text-[#FACC15]' : ''}`}
+                className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-blue-600 dark:text-[#FACC15]' : ''}`}
               />
             </button>
 
@@ -806,7 +888,7 @@ export default function App() {
               onClick={() => setIsSettingsOpen(true)}
               aria-label="Open Settings and Driver Portal"
               title="Settings"
-              className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#111827] dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 hover:text-slate-950 dark:text-slate-300 dark:hover:text-[#FACC15] flex items-center justify-center transition-colors cursor-pointer"
+              className="w-10 h-10 rounded-full bg-[#F4F7FB] hover:bg-slate-200/80 dark:bg-[#111827] dark:hover:bg-slate-800 border border-[#E2E8F0] dark:border-slate-800 text-[#0F172A] dark:text-slate-200 hover:text-blue-600 dark:hover:text-[#FACC15] flex items-center justify-center transition-colors cursor-pointer"
             >
               <Settings className="w-4 h-4" />
             </button>
@@ -818,33 +900,44 @@ export default function App() {
       <InstallBanner />
 
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 pt-5 pb-28">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 pt-4 pb-36">
         {/* Search & Filter Controls */}
         <section aria-label="Search and filter vehicles" className="space-y-3.5">
-          {/* Smart Real-Time Search Bar */}
+          {/* Full-Width Rounded Pill Search Bar */}
           <div className="relative flex items-center">
             <Search className="w-5 h-5 text-slate-400 dark:text-slate-400 absolute left-4 pointer-events-none" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Stand, Gaon, Route ya Driver ka naam khojein..."
+              placeholder="Stand, Gaon, Route ya Driver ka naam khoje"
               aria-label="Search by Stand, Village, Route, or Driver Name"
-              className="w-full h-13 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-xs dark:shadow-none pl-12 pr-12 text-sm sm:text-base text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:outline-none focus:border-amber-500 dark:focus:border-[#FACC15] transition-colors"
+              className="w-full h-12 rounded-full bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-slate-800 shadow-sm dark:shadow-none pl-11 pr-20 text-sm sm:text-base text-[#0F172A] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:outline-none focus:border-blue-500 dark:focus:border-[#FACC15] transition-colors"
             />
-            {searchQuery && (
+            <div className="absolute right-2 flex items-center gap-0.5">
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="w-8 h-8 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
-                className="absolute right-2 min-h-[40px] min-w-[40px] rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+                onClick={() => requestUserLocation()}
+                aria-label="Refresh nearby location"
+                title="Update nearby stand location"
+                className="w-9 h-9 rounded-full bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/15 dark:hover:bg-blue-500/25 text-blue-600 dark:text-blue-400 flex items-center justify-center transition-colors cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <MapPin className="w-4 h-4" />
               </button>
-            )}
+            </div>
           </div>
 
-          {/* Horizontal Filter Controls */}
+          {/* Horizontal Category Pills */}
           <div
             role="tablist"
             aria-label="Filter vehicles"
@@ -866,21 +959,16 @@ export default function App() {
                       requestUserLocation();
                     }
                   }}
-                  className={`min-h-[42px] px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  className={`min-h-[40px] px-4 rounded-full text-xs sm:text-sm font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                     isActive
-                      ? 'bg-[#FACC15] text-[#090D16] shadow-sm'
-                      : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:text-slate-950 dark:hover:text-white'
+                      ? 'bg-[#FACC15] text-[#0F172A] shadow-sm border border-[#FACC15]'
+                      : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border border-[#E2E8F0] dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:text-[#0F172A] dark:hover:text-white shadow-2xs dark:shadow-none'
                   }`}
                 >
-                  <span>{option.label}</span>
-                  <span
-                    className={`text-xs tabular-nums ${
-                      isActive
-                        ? 'text-[#090D16]/75'
-                        : 'text-slate-400 dark:text-slate-500'
-                    }`}
-                  >
-                    {count}
+                  {getFilterIcon(option.id)}
+                  <span>
+                    {option.label}
+                    {option.id === 'all' || isActive ? ` (${count})` : ''}
                   </span>
                 </button>
               );
@@ -888,55 +976,63 @@ export default function App() {
           </div>
         </section>
 
-        {/* Quiet Metadata Summary Line */}
-        <div className="mt-5 mb-4 flex items-center justify-between gap-2 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
+        {/* Filter Summary Row */}
+        <div className="mt-4 mb-4 flex items-center justify-between gap-2 text-xs sm:text-sm">
+          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+            <span
+              className="w-2.5 h-2.5 rounded-full bg-[#16A34A] shrink-0"
+              aria-hidden="true"
+            />
+            <span className="font-bold text-[#0F172A] dark:text-slate-100 tabular-nums">
               {filteredDrivers.length} {filteredDrivers.length === 1 ? 'Vehicle' : 'Vehicles'}
             </span>
-            <span aria-hidden="true">·</span>
-            <span className="text-emerald-700 dark:text-emerald-400 font-semibold tabular-nums">
+            <span className="text-slate-300 dark:text-slate-600 font-semibold" aria-hidden="true">
+              |
+            </span>
+            <span className="text-[#16A34A] dark:text-emerald-400 font-bold tabular-nums">
               {counts.available} Available Now
             </span>
           </div>
-          {(searchQuery || activeFilter !== 'all') && (
-            <button
-              type="button"
-              onClick={handleResetFilters}
-              className="text-xs font-semibold text-amber-700 dark:text-[#FACC15] hover:underline whitespace-nowrap cursor-pointer"
-            >
-              Reset Filter
-            </button>
-          )}
+
+          <button
+            type="button"
+            onClick={handleResetFilters}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/15 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Reset Filter</span>
+          </button>
         </div>
 
         {/* Driver Directory Grid */}
         {isLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
             {[1, 2, 3, 4, 5, 6].map((idx) => (
               <div
                 key={idx}
-                className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 overflow-hidden animate-pulse"
+                className="rounded-2xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-slate-800 shadow-sm overflow-hidden animate-pulse"
               >
-                <div className="aspect-[4/3] bg-slate-200/80 dark:bg-slate-800/70" />
+                <div className="aspect-[16/10] bg-slate-200/80 dark:bg-slate-800/70" />
                 <div className="p-4 space-y-3">
                   <div className="h-5 w-2/3 rounded bg-slate-200 dark:bg-slate-800" />
                   <div className="h-4 w-full rounded bg-slate-200/80 dark:bg-slate-800/80" />
                   <div className="h-3.5 w-1/2 rounded bg-slate-200/70 dark:bg-slate-800/70" />
-                  <div className="pt-3 grid grid-cols-2 gap-2.5">
-                    <div className="h-12 rounded-xl bg-slate-200 dark:bg-slate-800" />
-                    <div className="h-12 rounded-xl bg-slate-200 dark:bg-slate-800" />
+                  <div className="h-12 w-full rounded-xl bg-slate-100 dark:bg-slate-800/60" />
+                  <div className="pt-2 grid grid-cols-3 gap-2">
+                    <div className="h-11 rounded-xl bg-slate-200 dark:bg-slate-800" />
+                    <div className="h-11 rounded-xl bg-slate-200 dark:bg-slate-800" />
+                    <div className="h-11 rounded-xl bg-slate-200 dark:bg-slate-800" />
                   </div>
                 </div>
               </div>
             ))}
           </div>
         ) : filteredDrivers.length === 0 ? (
-          <div className="rounded-3xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-sm dark:shadow-none p-8 sm:p-12 text-center max-w-lg mx-auto mt-6">
-            <div className="mx-auto w-14 h-14 rounded-2xl bg-amber-100 dark:bg-[#FACC15]/10 border border-amber-300/70 dark:border-[#FACC15]/25 flex items-center justify-center">
-              <Search className="w-6 h-6 text-amber-700 dark:text-[#FACC15]" />
+          <div className="rounded-2xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-slate-800 shadow-sm dark:shadow-none p-8 sm:p-12 text-center max-w-lg mx-auto mt-6">
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-amber-50 dark:bg-[#FACC15]/10 border border-amber-200 dark:border-[#FACC15]/25 flex items-center justify-center">
+              <Search className="w-6 h-6 text-amber-600 dark:text-[#FACC15]" />
             </div>
-            <h2 className="mt-4 text-lg font-bold text-slate-900 dark:text-white">
+            <h2 className="mt-4 text-lg font-extrabold text-[#0F172A] dark:text-white">
               Koi Auto ya Toto Nahi Mila
             </h2>
             <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
@@ -946,7 +1042,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleResetFilters}
-              className="mt-5 h-11 px-5 rounded-xl bg-[#FACC15] hover:bg-yellow-300 text-[#090D16] font-bold text-sm transition-colors cursor-pointer"
+              className="mt-5 h-11 px-5 rounded-full bg-[#FACC15] hover:bg-yellow-300 text-[#0F172A] font-bold text-sm transition-colors cursor-pointer shadow-xs"
             >
               Sabhi Auto &amp; Toto Dekhein
             </button>
@@ -954,13 +1050,13 @@ export default function App() {
         ) : (
           <section
             aria-label="Verified local drivers"
-            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"
+            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5"
           >
             {filteredDrivers.map((driver) => (
               <DriverCard
                 key={driver.id}
                 driver={driver}
-                onCustomerContact={loggedInDriver ? undefined : handleCustomerContact}
+                onCustomerContact={handleCustomerContact}
               />
             ))}
           </section>
@@ -968,17 +1064,17 @@ export default function App() {
       </main>
 
       {/* Clean Footer & Google Play Store Ready Privacy Policy */}
-      <footer className="mt-auto border-t border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#0B101C] transition-colors">
-        <div className="max-w-6xl mx-auto px-4 py-8 pb-24 sm:pb-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <footer className="mt-auto border-t border-[#E2E8F0] dark:border-slate-800/80 bg-white dark:bg-[#0B101C] transition-colors">
+        <div className="max-w-6xl mx-auto px-4 py-6 pb-24 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-slate-900 dark:text-white">
+              <span className="text-sm font-bold text-[#0F172A] dark:text-white">
                 Local Auto Ride
               </span>
               <span aria-hidden="true" className="text-slate-400 dark:text-slate-600">
                 ·
               </span>
-              <span className="text-xs text-slate-600 dark:text-slate-400">
+              <span className="text-xs text-slate-500 dark:text-slate-400">
                 Direct Call &amp; WhatsApp Directory
               </span>
             </div>
@@ -992,21 +1088,21 @@ export default function App() {
             <button
               type="button"
               onClick={() => setIsPrivacyOpen(true)}
-              className="inline-flex items-center gap-1.5 text-slate-700 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 text-slate-700 hover:text-[#0F172A] dark:text-slate-300 dark:hover:text-white transition-colors cursor-pointer whitespace-nowrap"
             >
-              <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <ShieldCheck className="w-4 h-4 text-[#16A34A] dark:text-emerald-400" />
               Privacy Policy
             </button>
           </div>
         </div>
       </footer>
 
-      {/* Role-Based Floating Action Button in Thumb Zone */}
+      {/* Role-Based Floating Action Button cleanly positioned above Bottom Nav */}
       {loggedInDriver ? (
         <button
           type="button"
           onClick={() => setIsDriverRideOtpOpen(true)}
-          className="fixed bottom-5 right-4 sm:right-6 z-30 h-13 px-5 rounded-2xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.97] text-[#090D16] font-extrabold text-sm flex items-center gap-2 shadow-xl shadow-slate-900/20 dark:shadow-black/60 border border-yellow-400/70 dark:border-yellow-200/60 transition-all cursor-pointer whitespace-nowrap"
+          className="fixed bottom-20 right-4 sm:right-6 z-30 h-12 px-5 rounded-full bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.97] text-[#0F172A] font-extrabold text-sm flex items-center gap-2 shadow-lg shadow-slate-900/15 dark:shadow-black/60 border border-yellow-400/80 dark:border-yellow-200/60 transition-all cursor-pointer whitespace-nowrap"
         >
           <Navigation className="w-4 h-4 stroke-[2.5]" />
           <span>Ride OTP</span>
@@ -1017,15 +1113,97 @@ export default function App() {
           onClick={() => {
             void triggerGeneratePickupOtp(null);
           }}
-          className="fixed bottom-5 right-4 sm:right-6 z-30 h-13 px-5 rounded-2xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.97] text-[#090D16] font-extrabold text-sm flex items-center gap-2 shadow-xl shadow-slate-900/20 dark:shadow-black/60 border border-yellow-400/70 dark:border-yellow-200/60 transition-all cursor-pointer whitespace-nowrap"
+          className="fixed bottom-20 right-4 sm:right-6 z-30 h-12 px-5 rounded-full bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.97] text-[#0F172A] font-extrabold text-sm flex items-center gap-2 shadow-lg shadow-slate-900/15 dark:shadow-black/60 border border-yellow-400/80 dark:border-yellow-200/60 transition-all cursor-pointer whitespace-nowrap"
         >
           <KeyRound className="w-4 h-4 stroke-[2.5]" />
           <span>Generate OTP</span>
         </button>
       )}
 
+      {/* Clean Sticky Bottom Navigation Bar (4 Tabs: Home, My Rides, History, Profile) */}
+      <nav
+        aria-label="Primary Bottom Navigation"
+        className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-slate-800 shadow-[0_-2px_10px_rgba(15,23,42,0.04)] dark:shadow-none transition-colors"
+      >
+        <div className="max-w-6xl mx-auto grid grid-cols-4 h-16">
+          <button
+            type="button"
+            onClick={openHomeScreen}
+            className={`flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
+              activeBottomTab === 'home'
+                ? 'text-blue-600 dark:text-[#FACC15]'
+                : 'text-slate-500 hover:text-[#0F172A] dark:text-slate-400 dark:hover:text-white'
+            }`}
+          >
+            <Home className={`w-5 h-5 ${activeBottomTab === 'home' ? 'stroke-[2.4]' : ''}`} />
+            <span className="text-[11px] font-bold leading-none whitespace-nowrap">Home</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={openActiveRideScreen}
+            className={`relative flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
+              activeBottomTab === 'rides'
+                ? 'text-blue-600 dark:text-[#FACC15]'
+                : 'text-slate-500 hover:text-[#0F172A] dark:text-slate-400 dark:hover:text-white'
+            }`}
+          >
+            <span className="relative">
+              <Navigation
+                className={`w-5 h-5 ${activeBottomTab === 'rides' ? 'stroke-[2.4]' : ''}`}
+              />
+              {hasActiveRideBadge && (
+                <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#16A34A] ring-2 ring-white dark:ring-[#0F172A]" />
+              )}
+            </span>
+            <span className="text-[11px] font-bold leading-none whitespace-nowrap">My Rides</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={openRideHistoryScreen}
+            className={`flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
+              activeBottomTab === 'history'
+                ? 'text-blue-600 dark:text-[#FACC15]'
+                : 'text-slate-500 hover:text-[#0F172A] dark:text-slate-400 dark:hover:text-white'
+            }`}
+          >
+            <Clock className={`w-5 h-5 ${activeBottomTab === 'history' ? 'stroke-[2.4]' : ''}`} />
+            <span className="text-[11px] font-bold leading-none whitespace-nowrap">History</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsSettingsOpen(true)}
+            className={`flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
+              activeBottomTab === 'profile'
+                ? 'text-blue-600 dark:text-[#FACC15]'
+                : 'text-slate-500 hover:text-[#0F172A] dark:text-slate-400 dark:hover:text-white'
+            }`}
+          >
+            <User className={`w-5 h-5 ${activeBottomTab === 'profile' ? 'stroke-[2.4]' : ''}`} />
+            <span className="text-[11px] font-bold leading-none whitespace-nowrap">Profile</span>
+          </button>
+        </div>
+      </nav>
+
       {/* Offline Toast Indicator */}
       <OfflineIndicator />
+
+      {/* Ride History Modal (Bottom Nav History Tab) */}
+      <RideHistoryModal
+        isOpen={isRideHistoryOpen}
+        bookings={rideHistoryList}
+        onClose={() => setIsRideHistoryOpen(false)}
+        onOpenActiveRide={openActiveRideScreen}
+        onBookNewRide={() => {
+          if (loggedInDriver) {
+            setIsDriverRideOtpOpen(true);
+          } else {
+            void triggerGeneratePickupOtp(null);
+          }
+        }}
+      />
 
       {/* Customer Pickup OTP Popup (Generate OTP / Auto-OTP on Call & WhatsApp) */}
       <CustomerOtpModal
