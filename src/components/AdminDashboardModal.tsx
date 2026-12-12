@@ -731,8 +731,16 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
           : [driver, ...prev],
       );
       setPendingApplications((prev) => prev.filter((item) => item.id !== app.id));
-      const cleanPhone = sanitizeMobileNumber(app.phone || app.mobile_number);
-      const fullName = getApplicationFullName(app);
+      const cleanPhone = sanitizeMobileNumber(app.phone || app.mobile || app.mobile_number);
+      const fullName =
+        app.full_name?.trim() ||
+        app.name?.trim() ||
+        app.driver_name?.trim() ||
+        getApplicationFullName(app) ||
+        'Unknown Driver';
+      const vehiclePlate = app.vehicle_number || app.plate_number || 'N/A';
+      const standArea =
+        app.stand_name || app.stand_area || app.stand || app.route || 'Stand Not Provided';
       setApproverByPhone((prev) => ({ ...prev, [cleanPhone]: 'Owner Admin' }));
       setApprovedWelcomeKit({
         driverName: fullName,
@@ -742,8 +750,8 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
         whatsappUrl: buildDriverWelcomeKitWhatsAppUrl({
           driverName: fullName,
           mobileNumber: cleanPhone,
-          vehicleNumber: app.vehicle_number,
-          standArea: app.stand_name || app.stand_area,
+          vehicleNumber: vehiclePlate,
+          standArea,
           assignedPin,
           approvedBy: 'Owner Admin',
         }),
@@ -752,7 +760,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
         action_type: 'driver_approved',
         actor: 'Owner Admin',
         title: `Approved Driver: ${fullName}`,
-        details: `${app.vehicle_type} · ${app.vehicle_number} · +91 ${cleanPhone}`,
+        details: `${app.vehicle_type} · ${vehiclePlate} · +91 ${cleanPhone}`,
         target_id: driver.id,
       });
     } catch (err) {
@@ -772,12 +780,19 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     try {
       await rejectDriverApplication(app, 'Owner Admin');
       setPendingApplications((prev) => prev.filter((item) => item.id !== app.id));
-      const fullName = getApplicationFullName(app);
+      const fullName =
+        app.full_name?.trim() ||
+        app.name?.trim() ||
+        app.driver_name?.trim() ||
+        getApplicationFullName(app) ||
+        'Unknown Driver';
+      const vehiclePlate = app.vehicle_number || app.plate_number || 'N/A';
+      const cleanPhone = sanitizeMobileNumber(app.phone || app.mobile || app.mobile_number);
       void logAdminActivity({
         action_type: 'driver_rejected',
         actor: 'Owner Admin',
         title: `Rejected Application: ${fullName}`,
-        details: `${app.vehicle_number} · +91 ${sanitizeMobileNumber(app.phone || app.mobile_number)}`,
+        details: `${vehiclePlate} · +91 ${cleanPhone}`,
         target_id: app.id,
       });
     } catch (err) {
@@ -1587,9 +1602,22 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
               ) : (
                 pendingApplications.map((app) => {
                   const isBusy = busyId === app.id;
-                  const fullName = getApplicationFullName(app);
-                  const cleanPhone = sanitizeMobileNumber(app.phone || app.mobile_number);
-                  const standName = app.stand_name || app.stand_area;
+                  const fullName =
+                    app.full_name?.trim() ||
+                    app.name?.trim() ||
+                    app.driver_name?.trim() ||
+                    getApplicationFullName(app) ||
+                    'Unknown Driver';
+                  const cleanPhone = sanitizeMobileNumber(
+                    app.phone || app.mobile || app.mobile_number || '',
+                  );
+                  const vehiclePlate = app.vehicle_number || app.plate_number || 'N/A';
+                  const standName =
+                    app.stand_name ||
+                    app.stand_area ||
+                    app.stand ||
+                    app.route ||
+                    'Stand Not Provided';
                   const selfPhoto = app.self_photo || app.self_photo_url;
                   const vehiclePhoto = app.vehicle_photo || app.vehicle_photo_url;
                   const draftPin =
@@ -1646,7 +1674,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                               vehiclePhoto &&
                               setZoomedPendingPhoto({
                                 url: vehiclePhoto,
-                                title: `${fullName} — ${app.vehicle_number}`,
+                                title: `${fullName} — ${vehiclePlate}`,
                               })
                             }
                             className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-slate-100 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 cursor-pointer"
@@ -1671,7 +1699,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                               IND
                             </span>
                             <span className="px-2 py-0.5 bg-[#FACC15] text-[#090D16] font-plate text-[11px] sm:text-xs font-extrabold tracking-wider uppercase leading-tight">
-                              {app.vehicle_number}
+                              {vehiclePlate}
                             </span>
                           </span>
                           <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -1682,7 +1710,9 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs text-slate-600 dark:text-slate-300">
                           <div className="flex items-center gap-1.5">
                             <PhoneCall className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                            <span className="font-plate font-bold">+91 {cleanPhone}</span>
+                            <span className="font-plate font-bold">
+                              {cleanPhone ? `+91 ${cleanPhone}` : 'Not Provided'}
+                            </span>
                           </div>
                           <div className="flex items-center gap-1.5">
                             <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />

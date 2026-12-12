@@ -117,7 +117,7 @@ create table if not exists public.driver_applications (
   id uuid default gen_random_uuid() primary key,
   first_name text not null,
   last_name text,
-  full_name text not null,
+  full_name text,
   phone text not null,
   whatsapp_phone text,
   dob text not null,
