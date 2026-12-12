@@ -1,4 +1,6 @@
 import {
+  ADMIN_ACTIVITY_LOGS_TABLE,
+  APP_SETTINGS_TABLE,
   DRIVER_APPLICATIONS_TABLE,
   DRIVERS_TABLE,
   isSupabaseConfigured,
@@ -81,7 +83,9 @@ export type RealtimeTableName =
   | typeof DRIVER_APPLICATIONS_TABLE
   | typeof USER_COMPLAINTS_TABLE
   | typeof RIDE_BOOKINGS_TABLE
-  | typeof VERIFICATION_AGENTS_TABLE;
+  | typeof VERIFICATION_AGENTS_TABLE
+  | typeof APP_SETTINGS_TABLE
+  | typeof ADMIN_ACTIVITY_LOGS_TABLE;
 
 export interface SubscribeTablesOptions {
   channelName: string;

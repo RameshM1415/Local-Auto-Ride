@@ -49,6 +49,12 @@ import {
   uploadVehiclePhoto,
   verifyDriverPin,
 } from '../services/driverService';
+import {
+  buildSupportMailtoHref,
+  DEFAULT_APP_SETTINGS,
+  logAdminActivity,
+  type AppSettings,
+} from '../services/adminControlService';
 import type { Driver, VerificationAgent } from '../types/driver';
 import { WhatsAppIcon } from './AutoLogo';
 import { DriverDigitalIdCard } from './DriverDigitalIdCard';
@@ -56,10 +62,6 @@ import { VehicleImage } from './VehicleImage';
 
 // Replace with your real 12-digit support number (including 91 country code)
 const SUPPORT_PHONE = '91XXXXXXXXXX';
-const SUPPORT_EMAIL = 'localautoride@zohomail.in';
-const SUPPORT_EMAIL_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(
-  'Local Auto Ride Support',
-)}`;
 
 type SettingsView = 'general' | 'driver-login-phone' | 'driver-login-pin' | 'driver-dashboard';
 
@@ -68,6 +70,7 @@ interface SettingsModalProps {
   drivers: Driver[];
   loggedInDriverId: string | null;
   loggedInAgent: VerificationAgent | null;
+  appSettings?: AppSettings;
   hasActiveRide: boolean;
   activeRideSubtitle: string;
   initialDriverLoginPhone?: string;
@@ -90,6 +93,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   drivers,
   loggedInDriverId,
   loggedInAgent,
+  appSettings,
   hasActiveRide,
   activeRideSubtitle,
   initialDriverLoginPhone,
@@ -144,8 +148,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [photoError, setPhotoError] = useState('');
   const [photoSuccess, setPhotoSuccess] = useState('');
 
+  const supportEmail = appSettings?.support_email || DEFAULT_APP_SETTINGS.support_email;
+  const supportEmailMailto = buildSupportMailtoHref(supportEmail, 'Local Auto Ride Support');
+  const emergencyNumber = appSettings?.emergency_number || DEFAULT_APP_SETTINGS.emergency_number;
+  const allowDriverRegistration = appSettings?.allow_driver_registration ?? true;
+
   const activeDriver = loggedInDriverId
-    ? drivers.find((d) => d.id === loggedInDriverId && d.is_approved) ?? null
+    ? drivers.find((d) => d.id === loggedInDriverId && d.is_approved && !d.is_blocked) ?? null
     : null;
 
   const resetTransientForms = () => {
@@ -400,6 +409,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       if (updated) {
         onDriverUpdated(updated);
         setProfileSuccess('Aapki profile details safaltapoorvak update ho gayi hain!');
+        void logAdminActivity({
+          action_type: 'driver_edited',
+          actor: `Driver: ${updated.driver_name}`,
+          title: `Driver Updated Own Profile: ${updated.driver_name}`,
+          details: `Mobile: +91 ${updated.mobile_number} · Stand: ${updated.stand_area}`,
+          target_id: updated.id,
+        });
       } else {
         setProfileError('Details save nahi ho payi. Kripya dubara koshish karein.');
       }
@@ -447,6 +463,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         setPhotoSuccess(
           `Vehicle photo update ho gayi! Ab agla photo change ${nextLock.unlockDateFormatted} ko unlock hoga.`,
         );
+        void logAdminActivity({
+          action_type: 'driver_edited',
+          actor: `Driver: ${updated.driver_name}`,
+          title: `Vehicle Photo Updated: ${updated.driver_name}`,
+          details: `Vehicle: ${updated.vehicle_number} · Locked for ${PHOTO_LOCK_DAYS} days`,
+          target_id: updated.id,
+        });
       } else {
         setPhotoError('Photo save karne me samasya aayi. Dubara koshish karein.');
       }
@@ -506,7 +529,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     let copied = false;
     try {
       if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        await navigator.clipboard.writeText(SUPPORT_EMAIL);
+        await navigator.clipboard.writeText(supportEmail);
         copied = true;
       }
     } catch {
@@ -516,7 +539,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if (!copied && typeof document !== 'undefined') {
       try {
         const tempInput = document.createElement('textarea');
-        tempInput.value = SUPPORT_EMAIL;
+        tempInput.value = supportEmail;
         tempInput.setAttribute('readonly', '');
         tempInput.style.position = 'fixed';
         tempInput.style.opacity = '0';
@@ -881,7 +904,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <ul className="list-disc pl-4 space-y-1 text-slate-600 dark:text-slate-400">
                             <li>Ride se pehle gaadi ka number plate aur kiraya zaroor confirm karein.</li>
                             <li>Kisi ko bhi ride se pehle online advance ya OTP na bhejein.</li>
-                            <li>Emergency mein turant 112 par call karein.</li>
+                            <li>Emergency mein turant {emergencyNumber} par call karein.</li>
                           </ul>
                           {onOpenFullPrivacy && (
                             <button
@@ -916,10 +939,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </p>
                       <div className="mt-1 flex items-center gap-1.5 min-w-0">
                         <a
-                          href={SUPPORT_EMAIL_MAILTO}
+                          href={supportEmailMailto}
                           className="text-sm font-extrabold text-slate-900 dark:text-white hover:text-emerald-700 dark:hover:text-[#FACC15] hover:underline truncate transition-colors"
                         >
-                          {SUPPORT_EMAIL}
+                          {supportEmail}
                         </a>
                         <button
                           type="button"
@@ -949,7 +972,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       For ride help, driver support, or feedback
                     </p>
                     <a
-                      href={SUPPORT_EMAIL_MAILTO}
+                      href={supportEmailMailto}
                       className="min-h-[38px] px-4 rounded-xl bg-[#16A34A] hover:bg-[#15803D] active:scale-[0.98] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 shadow-xs transition-all whitespace-nowrap"
                     >
                       <Send className="w-3.5 h-3.5" />
@@ -983,7 +1006,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className="w-full h-13 rounded-2xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 active:scale-[0.99] text-white dark:text-[#090D16] font-extrabold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm border border-slate-800 dark:border-slate-200"
                   >
                     <UserPlus className="w-4 h-4 stroke-[2.4]" />
-                    <span>Joining / Apply</span>
+                    <span>
+                      {allowDriverRegistration
+                        ? 'Joining / Apply'
+                        : 'Joining / Check Status (Paused)'}
+                    </span>
                   </button>
                 )}
               </div>
@@ -996,10 +1023,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <p className="text-xs text-slate-600 dark:text-slate-400">
                   Support:{' '}
                   <a
-                    href={SUPPORT_EMAIL_MAILTO}
+                    href={supportEmailMailto}
                     className="font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
                   >
-                    {SUPPORT_EMAIL}
+                    {supportEmail}
                   </a>
                 </p>
                 <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -1427,10 +1454,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <p className="text-xs text-slate-600 dark:text-slate-400">
                   Support:{' '}
                   <a
-                    href={SUPPORT_EMAIL_MAILTO}
+                    href={supportEmailMailto}
                     className="font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
                   >
-                    {SUPPORT_EMAIL}
+                    {supportEmail}
                   </a>
                 </p>
                 <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">

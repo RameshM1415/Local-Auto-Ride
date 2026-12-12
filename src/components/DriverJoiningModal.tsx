@@ -41,6 +41,7 @@ import type { DriverApplication, VehicleType } from '../types/driver';
 
 interface DriverJoiningModalProps {
   isOpen: boolean;
+  allowRegistration?: boolean;
   onClose: () => void;
   onGoToDriverLogin: (prefillPhone?: string) => void;
 }
@@ -49,6 +50,7 @@ type JoiningTab = 'apply' | 'status';
 
 export const DriverJoiningModal: React.FC<DriverJoiningModalProps> = ({
   isOpen,
+  allowRegistration = true,
   onClose,
   onGoToDriverLogin,
 }) => {
@@ -180,6 +182,13 @@ export const DriverJoiningModal: React.FC<DriverJoiningModalProps> = ({
     e.preventDefault();
     setFormError('');
     setCloudNotice('');
+
+    if (!allowRegistration) {
+      setFormError(
+        'New driver self-registration is currently paused by the Owner Admin. Please check back later or contact a local Field Agent.',
+      );
+      return;
+    }
 
     const cleanFirst = firstName.trim();
     const cleanLast = lastName.trim();
@@ -708,6 +717,28 @@ export const DriverJoiningModal: React.FC<DriverJoiningModalProps> = ({
               </div>
             </div>
           ) : activeTab === 'apply' ? (
+            !allowRegistration ? (
+              <div className="rounded-2xl bg-white dark:bg-[#111827] border border-amber-300 dark:border-amber-500/40 shadow-sm p-6 text-center space-y-3">
+                <div className="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-[#FACC15] mx-auto flex items-center justify-center">
+                  <AlertCircle className="w-6 h-6" />
+                </div>
+                <h3 className="text-base font-extrabold text-[#0F172A] dark:text-white">
+                  New Driver Registration Paused
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-md mx-auto">
+                  Self-registration for new drivers is temporarily turned off by the Owner Admin.
+                  If you have already applied, you can still track your approval status below.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('status')}
+                  className="h-11 px-5 rounded-xl bg-[#FACC15] hover:bg-yellow-300 text-[#0F172A] font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                >
+                  <Search className="w-4 h-4" />
+                  <span>Check Existing Application Status</span>
+                </button>
+              </div>
+            ) : (
             /* ================================================================ */
             /* NEW DRIVER JOINING REGISTRATION FORM                             */
             /* ================================================================ */
@@ -987,6 +1018,7 @@ export const DriverJoiningModal: React.FC<DriverJoiningModalProps> = ({
                 )}
               </button>
             </form>
+            )
           ) : (
             <div className="rounded-2xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-slate-800 p-6 text-center space-y-2">
               <p className="text-sm font-bold text-[#0F172A] dark:text-white">

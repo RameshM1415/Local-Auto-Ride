@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   CarFront,
   CheckCircle2,
   Clock,
@@ -38,7 +39,14 @@ import { SupportCareModal } from './components/SupportCareModal';
 import { VerificationPortalModal } from './components/VerificationPortalModal';
 import { useBackHandler } from './hooks/useBackHandler';
 import { useTheme } from './hooks/useTheme';
-import { DRIVERS_TABLE, RIDE_BOOKINGS_TABLE } from './lib/supabase';
+import { APP_SETTINGS_TABLE, DRIVERS_TABLE, RIDE_BOOKINGS_TABLE } from './lib/supabase';
+import {
+  APP_SETTINGS_LOCAL_KEY,
+  APP_SETTINGS_UPDATED_EVENT,
+  fetchAppSettings,
+  readCachedAppSettings,
+  type AppSettings,
+} from './services/adminControlService';
 import {
   clearLoggedInAgent,
   getStoredLoggedInAgent,
@@ -136,6 +144,7 @@ const FILTER_OPTIONS: { id: FilterOption; label: string }[] = [
 export default function App() {
   const { isDark, toggleTheme } = useTheme();
   const [drivers, setDrivers] = useState<Driver[]>([]);
+  const [appSettings, setAppSettings] = useState<AppSettings>(() => readCachedAppSettings());
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -258,19 +267,36 @@ export default function App() {
     }
   }, []);
 
+  const syncAppSettingsLive = useCallback(async () => {
+    try {
+      const latest = await fetchAppSettings();
+      setAppSettings(latest);
+    } catch {
+      // Keep current cached settings on transient error
+    }
+  }, []);
+
   useEffect(() => {
     loadDrivers(false);
-  }, [loadDrivers]);
+    void syncAppSettingsLive();
+  }, [loadDrivers, syncAppSettingsLive]);
 
   // Global real-time two-way sync for User & Driver screens (Supabase Realtime + 3s fallback)
   useEffect(() => {
     const unsubscribe = subscribeToRealtimeTables({
       channelName: 'lar-global-live-sync',
-      tables: [DRIVERS_TABLE, RIDE_BOOKINGS_TABLE],
-      storageKeys: ['local_auto_ride_drivers_v1', 'local_auto_ride_bookings_v1'],
+      tables: [DRIVERS_TABLE, RIDE_BOOKINGS_TABLE, APP_SETTINGS_TABLE],
+      storageKeys: [
+        'local_auto_ride_drivers_v1',
+        'local_auto_ride_bookings_v1',
+        APP_SETTINGS_LOCAL_KEY,
+      ],
+      windowEvents: [APP_SETTINGS_UPDATED_EVENT],
       onTableChange: (table) => {
         if (table === DRIVERS_TABLE) {
           void syncDriversLive();
+        } else if (table === APP_SETTINGS_TABLE) {
+          void syncAppSettingsLive();
         } else if (table === RIDE_BOOKINGS_TABLE) {
           if (activeCustomerBookingId) {
             void fetchRideBookingById(activeCustomerBookingId).then((latest) => {
@@ -283,17 +309,22 @@ export default function App() {
             });
           }
           setRideHistoryList(getRecentRideHistory());
+        } else {
+          // Cross-tab local event fallback
+          setAppSettings(readCachedAppSettings());
+          void syncDriversLive();
         }
       },
       onFallbackPoll: () => {
         void syncDriversLive();
+        void syncAppSettingsLive();
       },
     });
 
     return () => {
       unsubscribe();
     };
-  }, [syncDriversLive, activeCustomerBookingId, activeDriverBookingId]);
+  }, [syncDriversLive, syncAppSettingsLive, activeCustomerBookingId, activeDriverBookingId]);
 
   useEffect(() => {
     if (!locationRequestedRef.current) {
@@ -336,7 +367,7 @@ export default function App() {
   const approvedDrivers = useMemo(
     () =>
       drivers
-        .filter((d) => d.is_approved)
+        .filter((d) => d.is_approved && !d.is_blocked)
         .sort((a, b) => Number(b.is_available) - Number(a.is_available)),
     [drivers],
   );
@@ -344,7 +375,7 @@ export default function App() {
   const loggedInDriver = useMemo(
     () =>
       loggedInDriverId
-        ? drivers.find((d) => d.id === loggedInDriverId && d.is_approved) ?? null
+        ? drivers.find((d) => d.id === loggedInDriverId && d.is_approved && !d.is_blocked) ?? null
         : null,
     [drivers, loggedInDriverId],
   );
@@ -428,6 +459,19 @@ export default function App() {
   }, [userCoords]);
 
   const triggerGeneratePickupOtp = useCallback(async (contactedDriver: Driver | null) => {
+    if (!appSettings.ride_booking_enabled) {
+      setOtpContactedDriver(contactedDriver);
+      setIsCustomerOtpOpen(true);
+      setIsGeneratingCustomerOtp(false);
+      setCustomerOtpBooking(null);
+      setCustomerExpiredMessage('');
+      setCustomerOtpError(
+        appSettings.maintenance_notice ||
+          'Live ride booking is temporarily paused for maintenance. Please try again shortly.',
+      );
+      return;
+    }
+
     // Request Notification permission, Screen WakeLock, and unlock Web Audio inside click gesture
     primeAudioContext();
     void requestRideNotificationPermission();
@@ -507,7 +551,7 @@ export default function App() {
         setIsGeneratingCustomerOtp(false);
       }
     }
-  }, []);
+  }, [appSettings.ride_booking_enabled, appSettings.maintenance_notice]);
 
   const handleCloseCustomerOtp = useCallback(() => {
     otpRequestIdRef.current += 1;
@@ -1113,6 +1157,26 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 w-full max-w-6xl mx-auto px-4 pt-4 pb-36">
+        {/* Maintenance / Live Ride Booking Paused Notice Banner */}
+        {!appSettings.ride_booking_enabled && (
+          <div
+            role="status"
+            className="mb-4 rounded-2xl bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/40 px-4 py-3 flex items-start gap-3 shadow-xs"
+          >
+            <div className="w-9 h-9 rounded-xl bg-[#FACC15] text-[#0F172A] flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-5 h-5 stroke-[2.3]" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-extrabold text-amber-950 dark:text-amber-200">
+                Ride Booking Service Paused
+              </p>
+              <p className="text-xs text-amber-900/90 dark:text-amber-100/90 mt-0.5 leading-relaxed">
+                {appSettings.maintenance_notice}
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Search & Filter Controls */}
         <section aria-label="Search and filter vehicles" className="space-y-3.5">
           {/* Full-Width Rounded Pill Search Bar */}
@@ -1403,6 +1467,7 @@ export default function App() {
       {/* Customer Support Care & Safety Modal */}
       <SupportCareModal
         isOpen={isSupportCareOpen}
+        appSettings={appSettings}
         onClose={() => setIsSupportCareOpen(false)}
         onOpenPrivacyPolicy={() => setIsPrivacyOpen(true)}
       />
@@ -1481,6 +1546,7 @@ export default function App() {
         onLogout={handleAdminLogout}
         onSyncDrivers={syncDriversLive}
         onDriversChange={(updater) => setDrivers(updater)}
+        onAppSettingsChanged={setAppSettings}
       />
 
       {/* Settings & Driver / Agent Auto-Detect Login Portal */}
@@ -1489,6 +1555,7 @@ export default function App() {
         drivers={drivers}
         loggedInDriverId={loggedInDriverId}
         loggedInAgent={loggedInAgent}
+        appSettings={appSettings}
         hasActiveRide={
           loggedInDriver
             ? Boolean(activeDriverBooking && activeDriverBooking.status === 'accepted')
@@ -1569,6 +1636,7 @@ export default function App() {
       {/* New Driver Joining / Job Registration Modal */}
       <DriverJoiningModal
         isOpen={isDriverJoiningOpen}
+        allowRegistration={appSettings.allow_driver_registration}
         onClose={() => setIsDriverJoiningOpen(false)}
         onGoToDriverLogin={(phone) => {
           setIsDriverJoiningOpen(false);

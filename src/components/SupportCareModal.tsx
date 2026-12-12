@@ -15,22 +15,27 @@ import {
   X,
 } from 'lucide-react';
 import { useBackHandler } from '../hooks/useBackHandler';
+import {
+  buildSupportMailtoHref,
+  DEFAULT_APP_SETTINGS,
+  logAdminActivity,
+  type AppSettings,
+} from '../services/adminControlService';
 import { submitUserComplaint } from '../services/complaintService';
 import { sanitizeMobileNumber } from '../services/driverService';
-
-const SUPPORT_EMAIL_QUERY_MAILTO =
-  'mailto:localautoride@zohomail.in?subject=Local%20Auto%20Ride%20Support%20Query';
 
 type SupportView = 'main' | 'complaint';
 
 interface SupportCareModalProps {
   isOpen: boolean;
+  appSettings?: AppSettings;
   onClose: () => void;
   onOpenPrivacyPolicy: () => void;
 }
 
 export const SupportCareModal: React.FC<SupportCareModalProps> = ({
   isOpen,
+  appSettings,
   onClose,
   onOpenPrivacyPolicy,
 }) => {
@@ -69,6 +74,14 @@ export const SupportCareModal: React.FC<SupportCareModalProps> = ({
   });
 
   if (!isOpen) return null;
+
+  const supportEmail = appSettings?.support_email || DEFAULT_APP_SETTINGS.support_email;
+  const supportEmailMailto = buildSupportMailtoHref(
+    supportEmail,
+    'Local Auto Ride Support Query',
+  );
+  const emergencyNumber = appSettings?.emergency_number || DEFAULT_APP_SETTINGS.emergency_number;
+  const helpdeskNote = appSettings?.helpdesk_note || DEFAULT_APP_SETTINGS.helpdesk_note;
 
   const safetyTips = [
     'Ride mein baithne se pehle auto/toto ka number plate aur driver ka naam app se zaroor milayein.',
@@ -122,6 +135,12 @@ export const SupportCareModal: React.FC<SupportCareModalProps> = ({
         user_name: cleanName,
         contact_number: cleanPhone,
         complaint_message: cleanMessage,
+      });
+      void logAdminActivity({
+        action_type: 'complaint_submitted',
+        actor: `User: ${cleanName}`,
+        title: `New Complaint Submitted by ${cleanName}`,
+        details: `Phone: +91 ${cleanPhone} · "${cleanMessage.slice(0, 120)}"`,
       });
       setFullName('');
       setContactNumber('');
@@ -222,17 +241,18 @@ export const SupportCareModal: React.FC<SupportCareModalProps> = ({
                       Emergency Police Help (24×7)
                     </h3>
                     <p className="mt-0.5 text-xs text-red-700 dark:text-red-300 leading-relaxed">
-                      In any emergency, call 112 immediately for 24×7 police assistance.
+                      In any emergency, call {emergencyNumber} immediately for 24×7 police
+                      assistance.
                     </p>
                   </div>
                 </div>
 
                 <a
-                  href="tel:112"
+                  href={`tel:${emergencyNumber}`}
                   className="w-full h-12 rounded-xl bg-red-600 hover:bg-red-500 active:scale-[0.99] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition-all"
                 >
                   <PhoneCall className="w-4 h-4 stroke-[2.4]" />
-                  <span>112 Police Emergency Call</span>
+                  <span>{emergencyNumber} Police Emergency Call</span>
                 </a>
               </div>
 
@@ -242,9 +262,7 @@ export const SupportCareModal: React.FC<SupportCareModalProps> = ({
                   <h3 className="text-sm font-extrabold text-[#0F172A] dark:text-white">
                     Local Auto Ride Helpdesk
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Contact us for trip help, driver feedback, or support
-                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{helpdeskNote}</p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5">
@@ -258,7 +276,7 @@ export const SupportCareModal: React.FC<SupportCareModalProps> = ({
                   </button>
 
                   <a
-                    href={SUPPORT_EMAIL_QUERY_MAILTO}
+                    href={supportEmailMailto}
                     className="h-11 rounded-xl bg-[#16A34A] hover:bg-[#15803D] active:scale-[0.98] text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all whitespace-nowrap shadow-xs"
                   >
                     <Mail className="w-4 h-4 shrink-0" />

@@ -36,6 +36,7 @@ import {
   getPermanentDriverIdFromPhone,
   rejectDriverApplication,
 } from '../services/driverApplicationService';
+import { logAdminActivity } from '../services/adminControlService';
 import { subscribeToRealtimeTables } from '../services/realtimeSyncService';
 import {
   buildCallUrl,
@@ -224,6 +225,13 @@ export const AgentDashboardModal: React.FC<AgentDashboardModalProps> = ({
         assignedPin,
       });
       setToastMsg(`${fullName} approved and activated in Live Drivers!`);
+      void logAdminActivity({
+        action_type: 'driver_approved',
+        actor: approverStamp,
+        title: `Driver Approved by Agent: ${fullName}`,
+        details: `${app.vehicle_type} (${app.vehicle_number}) · Stand: ${app.stand_area}`,
+        target_id: driver.id,
+      });
     } catch (err) {
       setPendingError(
         err instanceof Error ? err.message : 'Unable to approve application. Please try again.',
@@ -241,7 +249,15 @@ export const AgentDashboardModal: React.FC<AgentDashboardModalProps> = ({
     try {
       const updated = await rejectDriverApplication(app, approverStamp);
       setApplications((prev) => prev.filter((item) => item.id !== app.id && item.id !== updated.id));
-      setToastMsg(`${getApplicationFullName(app)}'s application was rejected.`);
+      const fullName = getApplicationFullName(app);
+      setToastMsg(`${fullName}'s application was rejected.`);
+      void logAdminActivity({
+        action_type: 'driver_rejected',
+        actor: approverStamp,
+        title: `Application Rejected by Agent: ${fullName}`,
+        details: `${app.vehicle_type} (${app.vehicle_number}) · +91 ${app.mobile_number}`,
+        target_id: app.id,
+      });
     } catch (err) {
       setPendingError(
         err instanceof Error ? err.message : 'Unable to reject application. Please try again.',
@@ -388,6 +404,13 @@ export const AgentDashboardModal: React.FC<AgentDashboardModalProps> = ({
       setKycLng(null);
       setKycGpsMsg('');
       setToastMsg(`${fullName} on-spot KYC ke saath turant LIVE approve ho gaye!`);
+      void logAdminActivity({
+        action_type: 'driver_approved',
+        actor: approverStamp,
+        title: `Fast On-Spot KYC Approved: ${fullName}`,
+        details: `${kycVehicleType} (${cleanPlate}) · Stand: ${cleanStand}`,
+        target_id: driver.id,
+      });
     } catch (err) {
       setKycError(
         err instanceof Error && err.message

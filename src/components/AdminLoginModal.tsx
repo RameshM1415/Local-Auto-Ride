@@ -1,14 +1,12 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Lock, Shield, X } from 'lucide-react';
+import { Eye, EyeOff, Loader2, Lock, Shield, X } from 'lucide-react';
+import { logAdminActivity, verifyAdminPassword } from '../services/adminControlService';
 
 interface AdminLoginModalProps {
   isOpen: boolean;
   onClose: () => void;
   onAuthenticated: () => void;
 }
-
-const ADMIN_PASSWORD =
-  (import.meta.env.VITE_ADMIN_PASSWORD as string | undefined)?.trim() || 'admin123';
 
 export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
   isOpen,
@@ -17,18 +15,35 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
 }) => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
   const [error, setError] = useState('');
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password === ADMIN_PASSWORD) {
-      setPassword('');
-      setError('');
-      onAuthenticated();
-    } else {
-      setError('Galat password! Kripya sahi Admin password daalein.');
+    if (isVerifying) return;
+    setError('');
+    setIsVerifying(true);
+    try {
+      const valid = await verifyAdminPassword(password);
+      if (valid) {
+        setPassword('');
+        setError('');
+        void logAdminActivity({
+          action_type: 'admin_login',
+          actor: 'Owner Admin',
+          title: 'Owner Admin Signed In',
+          details: 'Authenticated into Owner Admin Dashboard.',
+        });
+        onAuthenticated();
+      } else {
+        setError('Galat password! Kripya sahi Admin password daalein.');
+      }
+    } catch {
+      setError('Password verify karne mein samasya aayi. Kripya dubara try karein.');
+    } finally {
+      setIsVerifying(false);
     }
   };
 
@@ -69,7 +84,12 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+        <form
+          onSubmit={(e) => {
+            void handleSubmit(e);
+          }}
+          className="mt-5 space-y-4"
+        >
           {error && (
             <div
               role="alert"
@@ -114,9 +134,17 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
 
           <button
             type="submit"
-            className="w-full h-12 rounded-xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.98] text-[#090D16] font-extrabold text-sm transition-all cursor-pointer"
+            disabled={isVerifying}
+            className="w-full h-12 rounded-xl bg-[#FACC15] hover:bg-yellow-300 disabled:opacity-60 active:scale-[0.98] text-[#090D16] font-extrabold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
           >
-            Unlock Dashboard
+            {isVerifying ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Verifying...</span>
+              </>
+            ) : (
+              <span>Unlock Dashboard</span>
+            )}
           </button>
         </form>
       </div>

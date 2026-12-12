@@ -37,6 +37,7 @@ import {
 } from 'lucide-react';
 import { useBackHandler } from '../hooks/useBackHandler';
 import { SUPABASE_SETUP_SQL } from '../lib/supabase';
+import { logAdminActivity } from '../services/adminControlService';
 import {
   approveDriverApplication,
   authenticateVerificationAgent,
@@ -401,6 +402,13 @@ export const VerificationPortalModal: React.FC<VerificationPortalModalProps> = (
         approvedBy: session.label,
       });
       setActionToast(`${fullName} approved & activated live! (${session.label})`);
+      void logAdminActivity({
+        action_type: 'driver_approved',
+        actor: session.label,
+        title: `Driver Approved: ${fullName}`,
+        details: `${app.vehicle_type} (${app.vehicle_number}) · Stand: ${app.stand_area}`,
+        target_id: driver.id,
+      });
     } catch (err) {
       setActionToast(
         err instanceof Error ? err.message : 'Unable to approve application. Please try again.',
@@ -417,7 +425,15 @@ export const VerificationPortalModal: React.FC<VerificationPortalModalProps> = (
     try {
       const updatedApp = await rejectDriverApplication(app, session.label);
       setApplications((prev) => prev.map((a) => (a.id === app.id ? updatedApp : a)));
-      setActionToast(`${getApplicationFullName(app)}'s application was rejected.`);
+      const fullName = getApplicationFullName(app);
+      setActionToast(`${fullName}'s application was rejected.`);
+      void logAdminActivity({
+        action_type: 'driver_rejected',
+        actor: session.label,
+        title: `Application Rejected: ${fullName}`,
+        details: `${app.vehicle_type} (${app.vehicle_number}) · +91 ${app.mobile_number}`,
+        target_id: app.id,
+      });
     } catch (err) {
       setActionToast(
         err instanceof Error ? err.message : 'Unable to reject application. Please try again.',
@@ -554,6 +570,13 @@ export const VerificationPortalModal: React.FC<VerificationPortalModalProps> = (
       });
 
       setActionToast(`On-Spot KYC complete! ${fullName} ab LIVE active ho gaye hain.`);
+      void logAdminActivity({
+        action_type: 'driver_approved',
+        actor: session.label,
+        title: `Fast On-Spot KYC Approved: ${fullName}`,
+        details: `${kycVehicleType} (${cleanPlate}) · Stand: ${cleanStand}`,
+        target_id: driver.id,
+      });
       resetFastKycForm();
       setIsFastKycOpen(false);
     } catch (err) {
@@ -585,10 +608,18 @@ export const VerificationPortalModal: React.FC<VerificationPortalModalProps> = (
     if (!isOwner || busyDriverId) return;
     setBusyDriverId(driverId);
     try {
+      const target = drivers.find((d) => d.id === driverId);
       const ok = await deleteDriver(driverId);
       if (ok) {
         onDriversChange((prev) => prev.filter((d) => d.id !== driverId));
         setActionToast('Driver live list se delete kar diya gaya.');
+        void logAdminActivity({
+          action_type: 'driver_deleted',
+          actor: 'Owner Admin',
+          title: `Driver Deleted: ${target?.driver_name || driverId}`,
+          details: target ? `${target.vehicle_number} · +91 ${target.mobile_number}` : '',
+          target_id: driverId,
+        });
       }
     } finally {
       setConfirmDeleteDriverId(null);
@@ -631,6 +662,13 @@ export const VerificationPortalModal: React.FC<VerificationPortalModalProps> = (
       setNewAgentPhone('');
       setNewAgentPin('');
       setActionToast(`Field Agent "${created.agent_name}" add ho gaye!`);
+      void logAdminActivity({
+        action_type: 'agent_created',
+        actor: 'Owner Admin',
+        title: `Field Agent Added: ${created.agent_name}`,
+        details: `Mobile: +91 ${created.agent_phone}`,
+        target_id: created.id,
+      });
     } finally {
       setIsSavingAgent(false);
     }

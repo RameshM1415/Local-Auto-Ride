@@ -85,6 +85,7 @@ function normalizeDriverRow(raw: Record<string, unknown>): Driver {
     approved_by: rawApprovedBy ?? (cleanPhone ? localApprovers[cleanPhone] ?? null : null),
     is_available: Boolean(raw.is_available ?? true),
     is_approved: Boolean(raw.is_approved ?? false),
+    is_blocked: Boolean(raw.is_blocked ?? false) || !Boolean(raw.is_approved ?? false),
     latitude: typeof raw.latitude === 'number' && Number.isFinite(raw.latitude) ? raw.latitude : null,
     longitude:
       typeof raw.longitude === 'number' && Number.isFinite(raw.longitude) ? raw.longitude : null,
@@ -349,10 +350,11 @@ export async function findDriverByRegisteredPhone(
       if (!error) {
         if (Array.isArray(data) && data.length > 0) {
           const matched = normalizeDriverRow(data[0] as Record<string, unknown>);
-          if (!matched.is_approved) {
+          if (matched.is_blocked || !matched.is_approved) {
             return {
               driver: null,
-              error: 'Aapka account abhi Admin verification mein pending hai.',
+              error:
+                'Aapka driver account abhi Admin dwara suspend/block ya pending verification mein hai. Kripya support se sampark karein.',
             };
           }
           return { driver: matched, error: '' };
@@ -374,10 +376,11 @@ export async function findDriverByRegisteredPhone(
         if (!phoneError) {
           if (Array.isArray(phoneData) && phoneData.length > 0) {
             const matched = normalizeDriverRow(phoneData[0] as Record<string, unknown>);
-            if (!matched.is_approved) {
+            if (matched.is_blocked || !matched.is_approved) {
               return {
                 driver: null,
-                error: 'Aapka account abhi Admin verification mein pending hai.',
+                error:
+                  'Aapka driver account abhi Admin dwara suspend/block ya pending verification mein hai. Kripya support se sampark karein.',
               };
             }
             return { driver: matched, error: '' };
@@ -404,10 +407,11 @@ export async function findDriverByRegisteredPhone(
     };
   }
 
-  if (!matchedLocal.is_approved) {
+  if (matchedLocal.is_blocked || !matchedLocal.is_approved) {
     return {
       driver: null,
-      error: 'Aapka account abhi Admin verification mein pending hai.',
+      error:
+        'Aapka driver account abhi Admin dwara suspend/block ya pending verification mein hai. Kripya support se sampark karein.',
     };
   }
 
@@ -651,12 +655,13 @@ export async function updateDriver(
         return normalizeDriverRow(data as Record<string, unknown>);
       }
 
-      if (error && /column|schema|approved_by|self_photo|latitude|longitude|driver_pin|whatsapp_number|photo_updated_at/i.test(error.message || '')) {
-        // Tier 2: strip only approved_by & self_photo fields first so pin/coords still persist
+      if (error && /column|schema|approved_by|self_photo|is_blocked|latitude|longitude|driver_pin|whatsapp_number|photo_updated_at/i.test(error.message || '')) {
+        // Tier 2: strip newer audit/selfie/is_blocked columns first so pin/coords/is_approved still persist
         const {
           approved_by: _approvedBy,
           self_photo: _selfPhoto,
           self_photo_url: _selfPhotoUrl,
+          is_blocked: _isBlocked,
           ...withoutAuditFields
         } = normalized;
 
@@ -674,6 +679,7 @@ export async function updateDriver(
               ...mapped,
               self_photo_url: normalized.self_photo_url ?? mapped.self_photo_url ?? null,
               approved_by: normalized.approved_by ?? mapped.approved_by ?? null,
+              is_blocked: normalized.is_blocked ?? !mapped.is_approved,
             };
           }
         }

@@ -19,6 +19,7 @@ export interface Driver {
   approved_by?: string | null;
   is_available: boolean;
   is_approved: boolean;
+  is_blocked?: boolean;
   latitude?: number | null;
   longitude?: number | null;
   created_at: string;
@@ -38,6 +39,7 @@ export interface DriverFormInput {
   photo_updated_at?: string | null;
   approved_by?: string | null;
   is_available?: boolean;
+  is_blocked?: boolean;
   latitude?: number | null;
   longitude?: number | null;
 }

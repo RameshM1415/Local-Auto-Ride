@@ -25,8 +25,10 @@ export const RIDE_BOOKINGS_TABLE = 'ride_bookings';
 export const DRIVER_APPLICATIONS_TABLE = 'driver_applications';
 export const VERIFICATION_AGENTS_TABLE = 'verification_agents';
 export const USER_COMPLAINTS_TABLE = 'user_complaints';
+export const APP_SETTINGS_TABLE = 'app_settings';
+export const ADMIN_ACTIVITY_LOGS_TABLE = 'admin_activity_logs';
 
-export const SUPABASE_SETUP_SQL = `-- Run in Supabase SQL Editor to create the drivers & ride_bookings tables and storage bucket:
+export const SUPABASE_SETUP_SQL = `-- Run in Supabase SQL Editor to create all Local Auto Ride tables and storage bucket:
 create table if not exists public.drivers (
   id uuid default gen_random_uuid() primary key,
   driver_name text not null,
@@ -43,6 +45,7 @@ create table if not exists public.drivers (
   approved_by text,
   is_available boolean default true,
   is_approved boolean default false,
+  is_blocked boolean default false,
   latitude double precision,
   longitude double precision,
   created_at timestamptz default now()
@@ -53,6 +56,7 @@ alter table public.drivers add column if not exists driver_pin text;
 alter table public.drivers add column if not exists self_photo_url text;
 alter table public.drivers add column if not exists photo_updated_at timestamptz;
 alter table public.drivers add column if not exists approved_by text;
+alter table public.drivers add column if not exists is_blocked boolean default false;
 alter table public.drivers add column if not exists latitude double precision;
 alter table public.drivers add column if not exists longitude double precision;
 
@@ -180,9 +184,45 @@ create policy "Admin read user complaints" on public.user_complaints for select 
 create policy "Admin update user complaints" on public.user_complaints for update using (true);
 create policy "Admin delete user complaints" on public.user_complaints for delete using (true);
 
+create table if not exists public.app_settings (
+  id text primary key default 'main',
+  admin_password_hash text,
+  allow_driver_registration boolean not null default true,
+  ride_booking_enabled boolean not null default true,
+  maintenance_notice text not null default 'Live ride booking is temporarily paused for maintenance. Please try again shortly.',
+  support_email text not null default 'localautoride@zohomail.in',
+  emergency_number text not null default '112',
+  helpdesk_note text not null default 'Contact us for trip help, driver feedback, or support',
+  updated_at timestamptz default now()
+);
+
+alter table public.app_settings enable row level security;
+
+create policy "Public read app settings" on public.app_settings for select using (true);
+create policy "Admin insert app settings" on public.app_settings for insert with check (true);
+create policy "Admin update app settings" on public.app_settings for update using (true);
+
+create table if not exists public.admin_activity_logs (
+  id uuid default gen_random_uuid() primary key,
+  action_type text not null,
+  actor text not null default 'Owner Admin',
+  title text not null,
+  details text default '',
+  target_id text,
+  created_at timestamptz default now()
+);
+
+alter table public.admin_activity_logs enable row level security;
+
+create policy "Admin read activity logs" on public.admin_activity_logs for select using (true);
+create policy "App insert activity logs" on public.admin_activity_logs for insert with check (true);
+create policy "Admin delete activity logs" on public.admin_activity_logs for delete using (true);
+
 -- Enable Supabase Realtime live updates on all tables:
 alter publication supabase_realtime add table public.drivers;
 alter publication supabase_realtime add table public.driver_applications;
 alter publication supabase_realtime add table public.ride_bookings;
 alter publication supabase_realtime add table public.user_complaints;
-alter publication supabase_realtime add table public.verification_agents;`;
+alter publication supabase_realtime add table public.verification_agents;
+alter publication supabase_realtime add table public.app_settings;
+alter publication supabase_realtime add table public.admin_activity_logs;`;
