@@ -35,6 +35,8 @@ interface VerifiedDriverProfileModalProps {
   isLoading: boolean;
   driver: Driver | null;
   errorMessage: string;
+  isDetailsExpanded: boolean;
+  onToggleDetails: () => void;
   onClose: () => void;
   onBookRide: (driver: Driver) => void;
 }
@@ -90,38 +92,46 @@ export const VerifiedDriverProfileModal: React.FC<VerifiedDriverProfileModalProp
   isLoading,
   driver,
   errorMessage,
+  isDetailsExpanded,
+  onToggleDetails,
   onClose,
   onBookRide,
 }) => {
+  const driverId = driver?.id || '';
+  const driverMobile = driver?.mobile_number || '';
   const directSelfPhoto = driver?.self_photo || driver?.self_photo_url || '';
   const [applicationRecord, setApplicationRecord] = useState<DriverApplication | null>(null);
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
   const [resolvedSelfPhoto, setResolvedSelfPhoto] = useState<string>(directSelfPhoto);
   const [selfPhotoFailed, setSelfPhotoFailed] = useState(false);
-  const [showDetails, setShowDetails] = useState(false);
   const [zoomedPhoto, setZoomedPhoto] = useState<{ url: string; title: string } | null>(null);
 
-  // Always fetch matching `driver_applications` record so full KYC fields (DOB, first/last name, approver, photos) load
+  // Sync direct self photo when driver ID or photo URL changes without touching Details toggle state
   useEffect(() => {
-    if (!isOpen || !driver) {
+    if (directSelfPhoto) {
+      setResolvedSelfPhoto(directSelfPhoto);
+      setSelfPhotoFailed(false);
+    }
+  }, [driverId, directSelfPhoto]);
+
+  // Fetch matching `driver_applications` record strictly once per opened driver ID
+  useEffect(() => {
+    if (!isOpen || !driverId || !driverMobile) {
       setApplicationRecord(null);
-      setShowDetails(false);
       return;
     }
 
     let cancelled = false;
     setSelfPhotoFailed(false);
-    setShowDetails(false);
-    setResolvedSelfPhoto(directSelfPhoto);
     setIsLoadingDetails(true);
 
-    fetchApplicationStatusByPhone(driver.mobile_number)
+    fetchApplicationStatusByPhone(driverMobile)
       .then((app) => {
         if (cancelled) return;
         setApplicationRecord(app);
         const appSelfPhoto = app?.self_photo || app?.self_photo_url || '';
-        if (!directSelfPhoto && appSelfPhoto) {
-          setResolvedSelfPhoto(appSelfPhoto);
+        if (appSelfPhoto) {
+          setResolvedSelfPhoto((prev) => prev || appSelfPhoto);
         }
       })
       .catch(() => {
@@ -138,7 +148,7 @@ export const VerifiedDriverProfileModal: React.FC<VerifiedDriverProfileModalProp
     return () => {
       cancelled = true;
     };
-  }, [isOpen, driver, directSelfPhoto]);
+  }, [isOpen, driverId, driverMobile]);
 
   const cleanPhone = useMemo(
     () => (driver ? sanitizeMobileNumber(driver.mobile_number) : ''),
@@ -453,13 +463,13 @@ export const VerifiedDriverProfileModal: React.FC<VerifiedDriverProfileModalProp
               <div className="flex items-center justify-end">
                 <button
                   type="button"
-                  onClick={() => setShowDetails((prev) => !prev)}
-                  aria-expanded={showDetails}
+                  onClick={onToggleDetails}
+                  aria-expanded={isDetailsExpanded}
                   className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-white hover:bg-slate-50 dark:bg-[#111827] dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[#0F172A] dark:text-white font-extrabold text-xs shadow-xs active:scale-[0.97] transition-all cursor-pointer"
                 >
                   <FileText className="w-3.5 h-3.5 text-blue-600 dark:text-[#FFD000] shrink-0" />
-                  <span>{showDetails ? 'Hide Details' : 'Details'}</span>
-                  {showDetails ? (
+                  <span>{isDetailsExpanded ? 'Hide Details' : 'Details'}</span>
+                  {isDetailsExpanded ? (
                     <ChevronUp className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
                   ) : (
                     <ChevronDown className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
@@ -468,7 +478,7 @@ export const VerifiedDriverProfileModal: React.FC<VerifiedDriverProfileModalProp
               </div>
 
               {/* Expandable A-to-Z Official / Police Verification Record Sheet */}
-              {showDetails && (
+              {isDetailsExpanded && (
                 <section
                   aria-label="Complete Official Driver Verification Details"
                   className="rounded-2xl bg-white dark:bg-[#111827] border-2 border-[#0F172A]/15 dark:border-[#FFD000]/30 shadow-md overflow-hidden"

@@ -235,6 +235,12 @@ export default function App() {
   const [verifiedProfileDriver, setVerifiedProfileDriver] = useState<Driver | null>(null);
   const [isLoadingVerifiedProfile, setIsLoadingVerifiedProfile] = useState(false);
   const [verifiedProfileError, setVerifiedProfileError] = useState('');
+  const [isVerifiedDetailsExpanded, setIsVerifiedDetailsExpanded] = useState(false);
+  const isViewingVerifiedProfileRef = useRef<boolean>(Boolean(verifyDriverQuery));
+
+  useEffect(() => {
+    isViewingVerifiedProfileRef.current = Boolean(verifyDriverQuery);
+  }, [verifyDriverQuery]);
 
   // 4-tap secret admin access within 2 seconds
   const tapTimestampsRef = useRef<number[]>([]);
@@ -338,6 +344,7 @@ export default function App() {
         }
       },
       onFallbackPoll: () => {
+        if (isViewingVerifiedProfileRef.current) return;
         void syncDriversLive();
         void syncAppSettingsLive();
       },
@@ -1049,6 +1056,7 @@ export default function App() {
     setVerifiedProfileDriver(null);
     setVerifiedProfileError('');
     setIsLoadingVerifiedProfile(false);
+    setIsVerifiedDetailsExpanded(false);
     try {
       const url = new URL(window.location.href);
       if (url.searchParams.has('verify_driver')) {
@@ -1090,11 +1098,23 @@ export default function App() {
     };
   }, [verifyDriverQuery]);
 
-  // Keep verified profile synced with live driver updates if already open
+  // Keep verified profile synced ONLY when actual driver fields change (never churn object reference)
   useEffect(() => {
     if (!verifiedProfileDriver) return;
     const latest = drivers.find((d) => d.id === verifiedProfileDriver.id);
-    if (latest && latest !== verifiedProfileDriver) {
+    if (!latest) return;
+
+    const hasActualChange =
+      latest.is_available !== verifiedProfileDriver.is_available ||
+      latest.is_approved !== verifiedProfileDriver.is_approved ||
+      latest.is_blocked !== verifiedProfileDriver.is_blocked ||
+      latest.driver_name !== verifiedProfileDriver.driver_name ||
+      latest.vehicle_number !== verifiedProfileDriver.vehicle_number ||
+      latest.stand_area !== verifiedProfileDriver.stand_area ||
+      latest.photo_url !== verifiedProfileDriver.photo_url ||
+      latest.self_photo_url !== verifiedProfileDriver.self_photo_url;
+
+    if (hasActualChange) {
       setVerifiedProfileDriver(latest);
     }
   }, [drivers, verifiedProfileDriver]);
@@ -1764,6 +1784,8 @@ export default function App() {
         isLoading={isLoadingVerifiedProfile}
         driver={verifiedProfileDriver}
         errorMessage={verifiedProfileError}
+        isDetailsExpanded={isVerifiedDetailsExpanded}
+        onToggleDetails={() => setIsVerifiedDetailsExpanded((prev) => !prev)}
         onClose={handleCloseVerifiedProfile}
         onBookRide={(driver) => {
           handleCloseVerifiedProfile();
