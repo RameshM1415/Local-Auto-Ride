@@ -1205,7 +1205,7 @@ export default function App() {
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Stand, Gaon, Route ya Driver ka naam khoje"
+              placeholder="Search"
               aria-label="Search by Stand, Village, Route, or Driver Name"
               className="w-full h-12 rounded-full bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-slate-800 shadow-sm dark:shadow-none pl-11 pr-20 text-sm sm:text-base text-[#0F172A] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:outline-none focus:border-blue-500 dark:focus:border-[#FACC15] transition-colors"
             />
