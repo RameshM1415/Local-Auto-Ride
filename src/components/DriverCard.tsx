@@ -8,7 +8,6 @@ import {
   Navigation,
   PhoneCall,
   ShieldCheck,
-  Star,
   Users,
   Zap,
 } from 'lucide-react';
@@ -54,8 +53,8 @@ export const DriverCard: React.FC<DriverCardProps> = ({ driver, onCustomerContac
           aria-hidden="true"
         />
 
-        {/* Top-left Availability Pill & Top-right Rating Pill */}
-        <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+        {/* Top-left Availability Pill */}
+        <div className="absolute top-3 left-3 flex items-center gap-2">
           {driver.is_available ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-[#16A34A] px-3 py-1 text-xs font-bold text-white shadow-sm whitespace-nowrap">
               <Check className="w-3.5 h-3.5 stroke-[2.8]" />
@@ -67,12 +66,6 @@ export const DriverCard: React.FC<DriverCardProps> = ({ driver, onCustomerContac
               Busy
             </span>
           )}
-
-          <span className="inline-flex items-center gap-1 rounded-full bg-slate-900/80 backdrop-blur-md px-2.5 py-1 text-xs font-semibold text-white shadow-sm whitespace-nowrap">
-            <Star className="w-3.5 h-3.5 fill-[#FACC15] text-[#FACC15]" />
-            <span className="tabular-nums">4.8</span>
-            <span className="text-slate-200 font-medium">(Verified)</span>
-          </span>
         </div>
 
         {/* Bottom-left Vehicle Plate & Bottom-right Vehicle Type Tag */}

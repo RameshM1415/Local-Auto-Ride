@@ -150,6 +150,8 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<FilterOption>('all');
   const [userCoords, setUserCoords] = useState<Coordinates | null>(null);
+  const [filterToastMessage, setFilterToastMessage] = useState<string | null>(null);
+  const filterToastTimerRef = useRef<number | null>(null);
   const locationRequestedRef = useRef(false);
 
   // Persistent Driver Session (stays logged in until explicit Logout)
@@ -960,9 +962,26 @@ export default function App() {
     });
   }, [allVehiclesDrivers, nearestSortedDrivers, activeFilter, searchQuery]);
 
+  useEffect(() => {
+    return () => {
+      if (filterToastTimerRef.current !== null) {
+        window.clearTimeout(filterToastTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleResetFilters = () => {
     setSearchQuery('');
     setActiveFilter('all');
+    setUserCoords(null);
+    setFilterToastMessage('Filters reset');
+    if (filterToastTimerRef.current !== null) {
+      window.clearTimeout(filterToastTimerRef.current);
+    }
+    filterToastTimerRef.current = window.setTimeout(() => {
+      setFilterToastMessage(null);
+      filterToastTimerRef.current = null;
+    }, 2200);
   };
 
   const hasActiveRideBadge = loggedInDriver
@@ -1273,7 +1292,7 @@ export default function App() {
           <button
             type="button"
             onClick={handleResetFilters}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/15 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/15 active:scale-[0.96] active:bg-blue-100 dark:active:bg-blue-500/25 transition-all whitespace-nowrap shrink-0 cursor-pointer select-none"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>Reset Filter</span>
@@ -1662,6 +1681,20 @@ export default function App() {
 
       {/* Google Play Store Ready Privacy Policy Modal */}
       <PrivacyPolicyModal isOpen={isPrivacyOpen} onClose={() => setIsPrivacyOpen(false)} />
+
+      {/* Brief Filter Reset Toast */}
+      {filterToastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-4"
+        >
+          <div className="inline-flex items-center gap-2 rounded-full bg-slate-900/95 dark:bg-white text-white dark:text-slate-900 px-4 py-2 text-xs sm:text-sm font-bold shadow-lg border border-white/10 dark:border-slate-200 whitespace-nowrap">
+            <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0" />
+            <span>{filterToastMessage}</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
