@@ -6,6 +6,9 @@ import {
   CalendarCheck,
   CarFront,
   Check,
+  ChevronDown,
+  ChevronUp,
+  FileText,
   Loader2,
   MapPin,
   PhoneCall,
@@ -22,7 +25,7 @@ import {
   buildWhatsAppUrl,
   sanitizeMobileNumber,
 } from '../services/driverService';
-import type { Driver } from '../types/driver';
+import type { Driver, DriverApplication } from '../types/driver';
 import { AutoLogo, WhatsAppIcon } from './AutoLogo';
 import { getPermanentDriverId } from './DriverDigitalIdCard';
 import { VehicleImage } from './VehicleImage';
@@ -43,6 +46,45 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
+function splitFullName(
+  fullName: string,
+  appFirstName?: string | null,
+  appLastName?: string | null,
+): { firstName: string; lastName: string } {
+  const cleanAppFirst = (appFirstName || '').trim();
+  const cleanAppLast = (appLastName || '').trim();
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+
+  // Use explicit application first/last name when it is a true first name (not full name fallback)
+  if (cleanAppFirst && cleanAppLast) {
+    return { firstName: cleanAppFirst, lastName: cleanAppLast };
+  }
+  if (cleanAppFirst && parts.length <= 1) {
+    return { firstName: cleanAppFirst, lastName: '—' };
+  }
+  if (parts.length === 0) {
+    return { firstName: '—', lastName: '—' };
+  }
+  if (parts.length === 1) {
+    return { firstName: parts[0], lastName: '—' };
+  }
+  return {
+    firstName: parts[0],
+    lastName: parts.slice(1).join(' '),
+  };
+}
+
+function formatJoiningDate(rawDate?: string | null): string {
+  if (!rawDate) return 'Not Available';
+  const parsed = new Date(rawDate);
+  if (Number.isNaN(parsed.getTime())) return rawDate;
+  return parsed.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
 export const VerifiedDriverProfileModal: React.FC<VerifiedDriverProfileModalProps> = ({
   isOpen,
   isLoading,
@@ -52,30 +94,45 @@ export const VerifiedDriverProfileModal: React.FC<VerifiedDriverProfileModalProp
   onBookRide,
 }) => {
   const directSelfPhoto = driver?.self_photo || driver?.self_photo_url || '';
+  const [applicationRecord, setApplicationRecord] = useState<DriverApplication | null>(null);
+  const [isLoadingDetails, setIsLoadingDetails] = useState(false);
   const [resolvedSelfPhoto, setResolvedSelfPhoto] = useState<string>(directSelfPhoto);
   const [selfPhotoFailed, setSelfPhotoFailed] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
   const [zoomedPhoto, setZoomedPhoto] = useState<{ url: string; title: string } | null>(null);
 
+  // Always fetch matching `driver_applications` record so full KYC fields (DOB, first/last name, approver, photos) load
   useEffect(() => {
-    if (!isOpen || !driver) return;
-    let cancelled = false;
-    setSelfPhotoFailed(false);
-
-    if (directSelfPhoto) {
-      setResolvedSelfPhoto(directSelfPhoto);
+    if (!isOpen || !driver) {
+      setApplicationRecord(null);
+      setShowDetails(false);
       return;
     }
 
-    setResolvedSelfPhoto('');
+    let cancelled = false;
+    setSelfPhotoFailed(false);
+    setShowDetails(false);
+    setResolvedSelfPhoto(directSelfPhoto);
+    setIsLoadingDetails(true);
 
     fetchApplicationStatusByPhone(driver.mobile_number)
       .then((app) => {
-        if (!cancelled && app?.self_photo_url) {
-          setResolvedSelfPhoto(app.self_photo_url);
+        if (cancelled) return;
+        setApplicationRecord(app);
+        const appSelfPhoto = app?.self_photo || app?.self_photo_url || '';
+        if (!directSelfPhoto && appSelfPhoto) {
+          setResolvedSelfPhoto(appSelfPhoto);
         }
       })
       .catch(() => {
-        // Keep initials fallback
+        if (!cancelled) {
+          setApplicationRecord(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoadingDetails(false);
+        }
       });
 
     return () => {
@@ -87,6 +144,14 @@ export const VerifiedDriverProfileModal: React.FC<VerifiedDriverProfileModalProp
     () => (driver ? sanitizeMobileNumber(driver.mobile_number) : ''),
     [driver],
   );
+  const cleanWhatsapp = useMemo(() => {
+    if (!driver) return '';
+    return (
+      sanitizeMobileNumber(
+        driver.whatsapp_number || applicationRecord?.whatsapp_phone || driver.mobile_number,
+      ) || cleanPhone
+    );
+  }, [driver, applicationRecord, cleanPhone]);
   const permanentId = useMemo(
     () => (driver ? getPermanentDriverId(driver.mobile_number) : ''),
     [driver],
@@ -97,6 +162,28 @@ export const VerifiedDriverProfileModal: React.FC<VerifiedDriverProfileModalProp
   const isOfficiallyVerified = Boolean(driver && driver.is_approved && !driver.is_blocked);
   const isERickshaw = driver?.vehicle_type === 'E-Rickshaw (Toto)';
   const showSelfPhoto = Boolean(resolvedSelfPhoto) && !selfPhotoFailed;
+  const resolvedVehiclePhoto =
+    driver?.photo_url || applicationRecord?.vehicle_photo || applicationRecord?.vehicle_photo_url || '';
+
+  const fullName = driver?.driver_name || applicationRecord?.full_name || 'Verified Driver';
+  const { firstName, lastName } = splitFullName(
+    fullName,
+    applicationRecord?.first_name,
+    applicationRecord?.last_name,
+  );
+  const dobDisplay = applicationRecord?.dob?.trim() || 'Not Provided';
+  const fullAddressStand =
+    driver?.stand_area ||
+    applicationRecord?.stand_name ||
+    applicationRecord?.stand_area ||
+    'Not Provided';
+  const seatingCapacity =
+    driver?.seating_info ||
+    applicationRecord?.seating_capacity ||
+    (isERickshaw ? '4 Seater • Reserve & Local' : '3 Seater • Reserve & Local');
+  const approvedBy =
+    driver?.approved_by?.trim() || applicationRecord?.approved_by?.trim() || 'Owner Admin';
+  const joiningDate = formatJoiningDate(applicationRecord?.created_at || driver?.created_at);
 
   return (
     <div
@@ -232,7 +319,7 @@ export const VerifiedDriverProfileModal: React.FC<VerifiedDriverProfileModalProp
                         showSelfPhoto &&
                         setZoomedPhoto({
                           url: resolvedSelfPhoto,
-                          title: `${driver.driver_name} — Official Driver Photo`,
+                          title: `${fullName} — Official Driver Photo`,
                         })
                       }
                       className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-slate-100 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 relative cursor-pointer"
@@ -240,7 +327,7 @@ export const VerifiedDriverProfileModal: React.FC<VerifiedDriverProfileModalProp
                       {showSelfPhoto ? (
                         <img
                           src={resolvedSelfPhoto}
-                          alt={`${driver.driver_name} Self Photo`}
+                          alt={`${fullName} Self Photo`}
                           referrerPolicy="no-referrer"
                           onError={() => setSelfPhotoFailed(true)}
                           className="w-full h-full object-cover object-top"
@@ -249,7 +336,7 @@ export const VerifiedDriverProfileModal: React.FC<VerifiedDriverProfileModalProp
                         <div className="w-full h-full flex flex-col items-center justify-center gap-1 bg-gradient-to-b from-slate-800 to-slate-900 text-[#FFD000]">
                           <User className="w-7 h-7" />
                           <span className="text-xs font-extrabold tracking-widest">
-                            {getInitials(driver.driver_name)}
+                            {getInitials(fullName)}
                           </span>
                         </div>
                       )}
@@ -262,19 +349,19 @@ export const VerifiedDriverProfileModal: React.FC<VerifiedDriverProfileModalProp
                     </span>
                     <button
                       type="button"
-                      disabled={!driver.photo_url}
+                      disabled={!resolvedVehiclePhoto}
                       onClick={() =>
-                        driver.photo_url &&
+                        resolvedVehiclePhoto &&
                         setZoomedPhoto({
-                          url: driver.photo_url,
-                          title: `${driver.driver_name} — ${driver.vehicle_number}`,
+                          url: resolvedVehiclePhoto,
+                          title: `${fullName} — ${driver.vehicle_number}`,
                         })
                       }
                       className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-slate-100 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 relative cursor-pointer"
                     >
                       <VehicleImage
-                        src={driver.photo_url}
-                        alt={`${driver.driver_name} ${driver.vehicle_type}`}
+                        src={resolvedVehiclePhoto}
+                        alt={`${fullName} ${driver.vehicle_type}`}
                         vehicleType={driver.vehicle_type}
                       />
                     </button>
@@ -289,7 +376,7 @@ export const VerifiedDriverProfileModal: React.FC<VerifiedDriverProfileModalProp
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <h2 className="text-xl font-extrabold text-[#0F172A] dark:text-white tracking-tight truncate">
-                        {driver.driver_name}
+                        {fullName}
                       </h2>
                       <BadgeCheck className="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0" />
                     </div>
@@ -341,7 +428,7 @@ export const VerifiedDriverProfileModal: React.FC<VerifiedDriverProfileModalProp
                         Stand / Chauraha
                       </p>
                       <p className="text-sm font-bold text-[#0F172A] dark:text-white leading-snug">
-                        {driver.stand_area}
+                        {fullAddressStand}
                       </p>
                     </div>
                   </div>
@@ -355,15 +442,247 @@ export const VerifiedDriverProfileModal: React.FC<VerifiedDriverProfileModalProp
                         Seating Capacity
                       </p>
                       <p className="text-sm font-bold text-[#0F172A] dark:text-white leading-snug">
-                        {driver.seating_info || '4 Seater • Reserve & Local'}
+                        {seatingCapacity}
                       </p>
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Direct Action Buttons: Call Driver | WhatsApp | Book Ride (Get OTP) */}
-              <div className="space-y-2.5 pt-1">
+              {/* Right-Aligned "Details" Toggle Button (Directly Above "Book Ride (Get OTP)") */}
+              <div className="flex items-center justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowDetails((prev) => !prev)}
+                  aria-expanded={showDetails}
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-white hover:bg-slate-50 dark:bg-[#111827] dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[#0F172A] dark:text-white font-extrabold text-xs shadow-xs active:scale-[0.97] transition-all cursor-pointer"
+                >
+                  <FileText className="w-3.5 h-3.5 text-blue-600 dark:text-[#FFD000] shrink-0" />
+                  <span>{showDetails ? 'Hide Details' : 'Details'}</span>
+                  {showDetails ? (
+                    <ChevronUp className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                  )}
+                </button>
+              </div>
+
+              {/* Expandable A-to-Z Official / Police Verification Record Sheet */}
+              {showDetails && (
+                <section
+                  aria-label="Complete Official Driver Verification Details"
+                  className="rounded-2xl bg-white dark:bg-[#111827] border-2 border-[#0F172A]/15 dark:border-[#FFD000]/30 shadow-md overflow-hidden"
+                >
+                  {/* Top Banner */}
+                  <div className="bg-gradient-to-r from-[#0F172A] via-[#162756] to-[#0F172A] px-4 py-3 flex items-center justify-between gap-2 text-white">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <ShieldCheck className="w-4.5 h-4.5 text-[#FFD000] shrink-0" />
+                      <h3 className="text-xs sm:text-sm font-extrabold tracking-wide uppercase truncate">
+                        Complete Verification Record
+                      </h3>
+                    </div>
+                    {isLoadingDetails && (
+                      <Loader2 className="w-4 h-4 animate-spin text-[#FFD000] shrink-0" />
+                    )}
+                  </div>
+
+                  <div className="p-4 space-y-4">
+                    {/* TOP: Large Driver Self Photo + OFFICIALLY VERIFIED KYC Badge */}
+                    <div className="flex flex-col items-center text-center space-y-2.5">
+                      <div className="relative">
+                        <button
+                          type="button"
+                          disabled={!showSelfPhoto}
+                          onClick={() =>
+                            showSelfPhoto &&
+                            setZoomedPhoto({
+                              url: resolvedSelfPhoto,
+                              title: `${fullName} — Verified KYC Self Photo`,
+                            })
+                          }
+                          className="w-36 h-44 sm:w-40 sm:h-48 rounded-2xl overflow-hidden border-2 border-emerald-500 shadow-md bg-slate-100 dark:bg-[#090D16] block cursor-pointer"
+                        >
+                          {showSelfPhoto ? (
+                            <img
+                              src={resolvedSelfPhoto}
+                              alt={`${fullName} Verified KYC Self Photo`}
+                              referrerPolicy="no-referrer"
+                              onError={() => setSelfPhotoFailed(true)}
+                              className="w-full h-full object-cover object-top"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 bg-gradient-to-b from-slate-800 to-slate-900 text-[#FFD000]">
+                              <User className="w-10 h-10" />
+                              <span className="text-sm font-extrabold tracking-widest">
+                                {getInitials(fullName)}
+                              </span>
+                            </div>
+                          )}
+                        </button>
+                      </div>
+
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 text-white px-3.5 py-1 text-[11px] font-black tracking-wider uppercase shadow-sm">
+                        <BadgeCheck className="w-3.5 h-3.5 shrink-0 stroke-[2.5]" />
+                        <span>OFFICIALLY VERIFIED KYC</span>
+                      </span>
+                    </div>
+
+                    {/* FULL STRUCTURED A-TO-Z VERIFICATION LIST */}
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-200/80 dark:divide-slate-800/80 overflow-hidden bg-slate-50/60 dark:bg-[#0D1322]">
+                      <div className="grid grid-cols-2 divide-x divide-slate-200/80 dark:divide-slate-800/80">
+                        <div className="px-3.5 py-2.5">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                            First Name
+                          </p>
+                          <p className="text-xs sm:text-sm font-extrabold text-[#0F172A] dark:text-white mt-0.5 break-words">
+                            {firstName}
+                          </p>
+                        </div>
+                        <div className="px-3.5 py-2.5">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                            Last Name
+                          </p>
+                          <p className="text-xs sm:text-sm font-extrabold text-[#0F172A] dark:text-white mt-0.5 break-words">
+                            {lastName}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 shrink-0">
+                          Full Name
+                        </span>
+                        <span className="text-xs sm:text-sm font-extrabold text-[#0F172A] dark:text-white text-right">
+                          {fullName}
+                        </span>
+                      </div>
+
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 shrink-0">
+                          Registered Mobile
+                        </span>
+                        <span className="font-plate text-xs sm:text-sm font-extrabold text-[#0F172A] dark:text-white text-right tabular-nums">
+                          +91 {cleanPhone || driver.mobile_number}
+                        </span>
+                      </div>
+
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 shrink-0">
+                          WhatsApp Number
+                        </span>
+                        <span className="font-plate text-xs sm:text-sm font-extrabold text-emerald-700 dark:text-emerald-400 text-right tabular-nums">
+                          +91 {cleanWhatsapp || driver.mobile_number}
+                        </span>
+                      </div>
+
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 shrink-0">
+                          Date of Birth (DOB)
+                        </span>
+                        <span className="text-xs sm:text-sm font-extrabold text-[#0F172A] dark:text-white text-right">
+                          {dobDisplay}
+                        </span>
+                      </div>
+
+                      <div className="px-3.5 py-2.5 space-y-0.5">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          Full Address / Village &amp; Stand Name
+                        </p>
+                        <p className="text-xs sm:text-sm font-extrabold text-[#0F172A] dark:text-white leading-snug">
+                          {fullAddressStand}
+                        </p>
+                      </div>
+
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 shrink-0">
+                          Vehicle Number
+                        </span>
+                        <span className="inline-flex items-stretch rounded-md overflow-hidden border border-[#0F172A] bg-[#FFD000]">
+                          <span className="bg-[#1D4ED8] text-white px-1 flex items-center text-[8px] font-black leading-none">
+                            IND
+                          </span>
+                          <span className="px-2 py-0.5 font-plate text-xs font-black tracking-wider text-[#0F172A]">
+                            {driver.vehicle_number}
+                          </span>
+                        </span>
+                      </div>
+
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 shrink-0">
+                          Vehicle Type
+                        </span>
+                        <span className="text-xs sm:text-sm font-extrabold text-[#0F172A] dark:text-white text-right">
+                          {driver.vehicle_type}
+                        </span>
+                      </div>
+
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 shrink-0">
+                          Seating Capacity
+                        </span>
+                        <span className="text-xs sm:text-sm font-extrabold text-[#0F172A] dark:text-white text-right">
+                          {seatingCapacity}
+                        </span>
+                      </div>
+
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 shrink-0">
+                          Driver Partner ID
+                        </span>
+                        <span className="font-plate text-xs sm:text-sm font-black text-blue-700 dark:text-[#FFD000] text-right">
+                          {permanentId}
+                        </span>
+                      </div>
+
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 shrink-0">
+                          Approved By
+                        </span>
+                        <span className="text-xs sm:text-sm font-extrabold text-emerald-700 dark:text-emerald-400 text-right">
+                          {approvedBy}
+                        </span>
+                      </div>
+
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 shrink-0">
+                          Registration / Joining Date
+                        </span>
+                        <span className="text-xs sm:text-sm font-extrabold text-[#0F172A] dark:text-white text-right">
+                          {joiningDate}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* BOTTOM: Full-Width Vehicle (Gaadi) Photo for On-Spot Visual Match */}
+                    <div className="space-y-1.5 pt-1">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Verified Vehicle (Gaadi) Photo
+                      </p>
+                      <button
+                        type="button"
+                        disabled={!resolvedVehiclePhoto}
+                        onClick={() =>
+                          resolvedVehiclePhoto &&
+                          setZoomedPhoto({
+                            url: resolvedVehiclePhoto,
+                            title: `${fullName} — Verified Vehicle (${driver.vehicle_number})`,
+                          })
+                        }
+                        className="w-full aspect-[16/10] rounded-xl overflow-hidden bg-slate-100 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 relative cursor-pointer block"
+                      >
+                        <VehicleImage
+                          src={resolvedVehiclePhoto}
+                          alt={`${fullName} Verified Vehicle (${driver.vehicle_number})`}
+                          vehicleType={driver.vehicle_type}
+                        />
+                      </button>
+                    </div>
+                  </div>
+                </section>
+              )}
+
+              {/* Direct Action Buttons: Book Ride (Get OTP) | Call Driver | WhatsApp */}
+              <div className="space-y-2.5">
                 <button
                   type="button"
                   onClick={() => onBookRide(driver)}
