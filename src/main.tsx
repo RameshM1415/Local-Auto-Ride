@@ -1,18 +1,11 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
+import { initOtaUpdater } from './utils/otaUpdater';
 
-// Register VitePWA service worker for fast caching & offline resilience
-if ('serviceWorker' in navigator) {
-  registerSW({
-    immediate: true,
-    onRegisterError() {
-      // Non-fatal in restricted iframe sandboxes
-    },
-  });
-}
+// Initialize instant OTA updates (Service Worker skipWaiting/clientsClaim + version check on startup/visibilitychange)
+initOtaUpdater();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
