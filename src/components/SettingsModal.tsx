@@ -56,12 +56,8 @@ import {
   type AppSettings,
 } from '../services/adminControlService';
 import type { Driver, VerificationAgent } from '../types/driver';
-import { WhatsAppIcon } from './AutoLogo';
 import { DriverDigitalIdCard } from './DriverDigitalIdCard';
 import { VehicleImage } from './VehicleImage';
-
-// Replace with your real 12-digit support number (including 91 country code)
-const SUPPORT_PHONE = '91XXXXXXXXXX';
 
 type SettingsView = 'general' | 'driver-login-phone' | 'driver-login-pin' | 'driver-dashboard';
 
@@ -494,12 +490,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const shareText =
-    'Local Auto Ride — Apne area ke E-Rickshaw (Toto) aur Auto Rickshaw drivers ko direct Call ya WhatsApp karein, bina road par wait kiye!';
+    'Local Auto Ride — Apne area ke E-Rickshaw (Toto) aur Auto Rickshaw drivers se direct sampark karein, bina road par wait kiye!';
   const shareUrl = typeof window !== 'undefined' ? window.location.origin : '';
-  const whatsappShareHref = `https://wa.me/?text=${encodeURIComponent(`${shareText} ${shareUrl}`)}`;
-  const supportWhatsAppHref = `https://wa.me/${SUPPORT_PHONE}?text=${encodeURIComponent(
-    'Namaste Local Auto Ride Support, mujhe app ke baare me madad chahiye.',
-  )}`;
 
   const handleShareApp = async () => {
     setShareMessage('');
@@ -519,9 +511,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
     try {
       await navigator.clipboard.writeText(`${shareText} ${shareUrl}`);
-      setShareMessage('App link copied! Paste in WhatsApp to share.');
+      setShareMessage('App link copied! Paste anywhere to share.');
     } catch {
-      setShareMessage('Copy failed — use Support section or browser share.');
+      setShareMessage('Copy failed — please use your browser share menu.');
     }
   };
 
@@ -811,19 +803,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </button>
                     </div>
                     {shareMessage && (
-                      <div className="pl-12 flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                          {shareMessage}
-                        </p>
-                        <a
-                          href={whatsappShareHref}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-xs font-bold text-emerald-700 dark:text-emerald-400 underline"
-                        >
-                          Open WhatsApp
-                        </a>
-                      </div>
+                      <p className="pl-12 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                        {shareMessage}
+                      </p>
                     )}
                   </div>
 
@@ -844,7 +826,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             App Support &amp; Policy
                           </p>
                           <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                            Helpline, WhatsApp contact &amp; safety policy
+                            Official email support &amp; safety policy
                           </p>
                         </div>
                       </div>
@@ -859,43 +841,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </button>
 
                     {isSupportExpanded && (
-                      <div className="px-4 pb-5 pt-2 bg-slate-50/70 dark:bg-[#090D16]/60 border-t border-slate-200 dark:border-slate-800 space-y-4">
-                        {/* Helpline & WhatsApp Support */}
-                        <div className="space-y-2.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-slate-900 dark:text-white">
-                              Support Helpline
-                            </span>
-                            <span className="text-xs font-plate font-bold text-slate-600 dark:text-slate-300">
-                              +{SUPPORT_PHONE}
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-2 gap-2.5">
-                            <a
-                              href={`tel:+${SUPPORT_PHONE}`}
-                              className="h-10 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#090D16] font-extrabold text-xs flex items-center justify-center gap-1.5 transition-colors"
-                            >
-                              <Phone className="w-3.5 h-3.5 stroke-[2.4]" />
-                              <span>Call Support</span>
-                            </a>
-                            <a
-                              href={supportWhatsAppHref}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="h-10 rounded-xl bg-[#064E3B] hover:bg-[#065F46] border border-emerald-700/60 text-emerald-100 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
-                            >
-                              <WhatsAppIcon className="w-3.5 h-3.5 text-emerald-300" />
-                              <span>WhatsApp</span>
-                            </a>
-                          </div>
-                        </div>
-
+                      <div className="px-4 py-4 bg-slate-50/70 dark:bg-[#090D16]/60 border-t border-slate-200 dark:border-slate-800 space-y-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                         {/* Privacy & Safety Policy */}
-                        <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                          <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
-                            <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                            <span>Privacy &amp; Anti-Fraud Safety Policy</span>
-                          </div>
+                        <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
+                          <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          <span>Privacy &amp; Anti-Fraud Safety Policy</span>
+                        </div>
                           <p>
                             Local Auto Ride 100% muft aur zero-commission directory hai. Har driver
                             Admin verify karta hai aur fake profile rokne ke liye vehicle photo par
@@ -915,7 +866,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               View Full Privacy Policy →
                             </button>
                           )}
-                        </div>
                       </div>
                     )}
                   </div>
