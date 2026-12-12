@@ -4,6 +4,7 @@ import {
   Ban,
   BellRing,
   Calendar,
+  CarFront,
   Check,
   CheckCircle2,
   Clock,
@@ -27,6 +28,7 @@ import {
   Shield,
   ShieldCheck,
   Trash2,
+  Users,
   Video,
   X,
 } from 'lucide-react';
@@ -917,20 +919,20 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-slate-50 dark:bg-[#090D16] overflow-hidden transition-colors">
-      {/* Top Bar */}
-      <header className="shrink-0 bg-white dark:bg-[#111827] border-b border-slate-200 dark:border-slate-800 px-4 py-3">
-        <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#FACC15] text-[#090D16] flex items-center justify-center shrink-0">
-              <Shield className="w-5 h-5" />
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#F1F5F9] dark:bg-[#080C15] overflow-hidden transition-colors">
+      {/* Executive Dark-Charcoal & Gold Top Header */}
+      <header className="shrink-0 bg-gradient-to-r from-[#0B1120] via-[#111827] to-[#0F172A] text-white border-b border-amber-400/25 shadow-lg shadow-slate-950/15 px-4 py-3.5">
+        <div className="max-w-5xl mx-auto flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#FDE047] via-[#FACC15] to-[#EAB308] text-[#090D16] flex items-center justify-center shrink-0 shadow-md shadow-amber-500/20 ring-1 ring-amber-200/40">
+              <Shield className="w-5 h-5 stroke-[2.3]" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-base font-extrabold text-slate-900 dark:text-white truncate">
+              <h2 className="text-[15px] sm:text-lg font-extrabold tracking-tight text-white whitespace-nowrap leading-tight">
                 Admin Dashboard
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                Local Auto Ride · Driver Approvals &amp; Live Fleet Control
+              <p className="text-[11px] sm:text-xs font-medium text-slate-300/90 truncate mt-0.5">
+                Owner Master Control • Local Auto Ride
               </p>
             </div>
           </div>
@@ -938,19 +940,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => setIsAdminSettingsOpen(true)}
-              className="min-h-[40px] px-3 rounded-xl bg-[#FACC15] hover:bg-yellow-300 text-[#090D16] text-xs font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
-            >
-              <Settings className="w-4 h-4 stroke-[2.3]" />
-              <span>Settings</span>
-            </button>
-
-            <button
-              type="button"
               onClick={onLogout}
-              className="min-h-[40px] px-3 rounded-xl bg-red-50 hover:bg-red-100 dark:bg-red-500/15 dark:hover:bg-red-500/25 border border-red-200 dark:border-red-500/35 text-red-700 dark:text-red-300 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              className="min-h-[38px] px-3 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-400/35 text-red-200 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
-              <LogOut className="w-4 h-4" />
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
               <span>Logout</span>
             </button>
 
@@ -958,23 +951,22 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close Admin Dashboard"
-              className="min-h-[40px] min-w-[40px] sm:px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="min-h-[38px] min-w-[38px] rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
-              <X className="w-4 h-4" />
-              <span className="hidden sm:inline">Close</span>
+              <X className="w-4 h-4 stroke-[2.4]" />
             </button>
           </div>
         </div>
       </header>
 
       {/* Scrollable Main Content */}
-      <div className="flex-1 overflow-y-auto px-4 py-5">
-        <div className="max-w-5xl mx-auto space-y-5 pb-12">
+      <div className="flex-1 overflow-y-auto px-4 pt-3.5 pb-6">
+        <div className="max-w-5xl mx-auto space-y-4 pb-12">
           {/* Live Incoming Activity Alert Banner */}
           {liveAlert && (
             <div
               role="status"
-              className="rounded-2xl bg-[#0F172A] dark:bg-[#FACC15] text-white dark:text-[#090D16] px-4 py-3 flex items-center justify-between gap-3 shadow-md"
+              className="rounded-2xl bg-[#0F172A] dark:bg-[#FACC15] text-white dark:text-[#090D16] px-4 py-3 flex items-center justify-between gap-3 shadow-md border border-amber-400/30"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <span className="w-8 h-8 rounded-xl bg-[#FACC15] dark:bg-[#090D16] text-[#090D16] dark:text-[#FACC15] flex items-center justify-center shrink-0">
@@ -1004,28 +996,95 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
               </div>
             </div>
           )}
-          {/* Quick Stats Bar */}
-          <div className="grid grid-cols-3 gap-3">
-            <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-4 shadow-xs dark:shadow-none">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Drivers</p>
-              <p className="mt-1 text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+
+          {/* Top Action Row: Sleek Settings Pill directly below X and above Pending Requests */}
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs font-bold tracking-wide text-slate-500 dark:text-slate-400">
+              Fleet Overview
+            </p>
+            <button
+              type="button"
+              onClick={() => setIsAdminSettingsOpen(true)}
+              className="min-h-[40px] px-4 rounded-full bg-[#0F172A] hover:bg-slate-800 dark:bg-[#FACC15] dark:hover:bg-yellow-300 text-[#FACC15] dark:text-[#090D16] border border-amber-400/40 dark:border-amber-300 shadow-sm text-xs font-extrabold inline-flex items-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Settings className="w-4 h-4 stroke-[2.3]" />
+              <span>Settings</span>
+            </button>
+          </div>
+
+          {/* Executive KPI Stat Cards */}
+          <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+            <button
+              type="button"
+              onClick={() => setActiveTab('live')}
+              className="relative overflow-hidden text-left rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/90 dark:border-slate-800 p-3.5 sm:p-4 shadow-sm dark:shadow-none hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer"
+            >
+              <span
+                aria-hidden="true"
+                className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-slate-800 via-slate-600 to-slate-400 dark:from-slate-500 dark:to-slate-700"
+              />
+              <div className="flex items-center justify-between gap-1.5">
+                <p className="text-[11px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 leading-tight">
+                  Total Drivers
+                </p>
+                <span className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                  <Users className="w-3.5 h-3.5" />
+                </span>
+              </div>
+              <p className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tabular-nums tracking-tight">
                 {approvedDrivers.length}
               </p>
-            </div>
-            <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-4 shadow-xs dark:shadow-none">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Available Now</p>
-              <p className="mt-1 text-2xl sm:text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('live');
+                setDriverStatusFilter('active');
+              }}
+              className="relative overflow-hidden text-left rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/90 dark:border-slate-800 p-3.5 sm:p-4 shadow-sm dark:shadow-none hover:border-emerald-300 dark:hover:border-emerald-500/40 transition-colors cursor-pointer"
+            >
+              <span
+                aria-hidden="true"
+                className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-400"
+              />
+              <div className="flex items-center justify-between gap-1.5">
+                <p className="text-[11px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 leading-tight">
+                  Available Now
+                </p>
+                <span className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                </span>
+              </div>
+              <p className="mt-2 text-2xl sm:text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums tracking-tight">
                 {availableCount}
               </p>
-            </div>
-            <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-4 shadow-xs dark:shadow-none">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                Pending Requests
-              </p>
-              <p className="mt-1 text-2xl sm:text-3xl font-extrabold text-amber-600 dark:text-[#FACC15] tabular-nums">
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('pending');
+                void loadPendingApplications();
+              }}
+              className="relative overflow-hidden text-left rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/90 dark:border-slate-800 p-3.5 sm:p-4 shadow-sm dark:shadow-none hover:border-amber-300 dark:hover:border-[#FACC15]/40 transition-colors cursor-pointer"
+            >
+              <span
+                aria-hidden="true"
+                className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-amber-500 via-[#FACC15] to-yellow-400"
+              />
+              <div className="flex items-center justify-between gap-1.5">
+                <p className="text-[11px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 leading-tight">
+                  Pending Requests
+                </p>
+                <span className="w-7 h-7 rounded-lg bg-amber-50 dark:bg-[#FACC15]/15 text-amber-600 dark:text-[#FACC15] flex items-center justify-center shrink-0">
+                  <Clock className="w-3.5 h-3.5" />
+                </span>
+              </div>
+              <p className="mt-2 text-2xl sm:text-3xl font-extrabold text-amber-600 dark:text-[#FACC15] tabular-nums tracking-tight">
                 {pendingApplications.length}
               </p>
-            </div>
+            </button>
           </div>
 
           {/* Optional Supabase Setup Helper (only visible in Admin if keys not yet connected) */}
@@ -1070,18 +1129,28 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
             </div>
           )}
 
-          {/* Admin Navigation Tabs (Clean 4 Main Tabs) */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {/* High-Contrast Executive Navigation Tabs (4 Main Tabs) */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <button
               type="button"
               onClick={() => setActiveTab('live')}
-              className={`min-h-[46px] px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+              className={`min-h-[46px] px-3.5 rounded-2xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 whitespace-nowrap transition-all cursor-pointer ${
                 activeTab === 'live'
-                  ? 'bg-[#FACC15] text-[#090D16] shadow-xs'
-                  : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                  ? 'bg-[#0F172A] text-white dark:bg-[#FACC15] dark:text-[#090D16] shadow-md shadow-slate-900/15 ring-1 ring-amber-400/40'
+                  : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 shadow-2xs'
               }`}
             >
-              <span className="truncate">Live Drivers ({approvedDrivers.length})</span>
+              <CarFront className="w-4 h-4 shrink-0" />
+              <span className="truncate">Live Drivers</span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums shrink-0 ${
+                  activeTab === 'live'
+                    ? 'bg-[#FACC15] text-[#090D16] dark:bg-[#090D16] dark:text-[#FACC15]'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                }`}
+              >
+                {approvedDrivers.length}
+              </span>
             </button>
 
             <button
@@ -1090,20 +1159,21 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 setActiveTab('pending');
                 void loadPendingApplications();
               }}
-              className={`min-h-[46px] px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+              className={`min-h-[46px] px-3.5 rounded-2xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 whitespace-nowrap transition-all cursor-pointer ${
                 activeTab === 'pending'
-                  ? 'bg-[#FACC15] text-[#090D16] shadow-xs'
-                  : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                  ? 'bg-[#0F172A] text-white dark:bg-[#FACC15] dark:text-[#090D16] shadow-md shadow-slate-900/15 ring-1 ring-amber-400/40'
+                  : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 shadow-2xs'
               }`}
             >
+              <Clock className="w-4 h-4 shrink-0" />
               <span className="truncate">Pending</span>
               <span
-                className={`px-1.5 py-0.5 rounded-md text-[11px] tabular-nums shrink-0 ${
+                className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums shrink-0 ${
                   activeTab === 'pending'
-                    ? 'bg-[#090D16] text-[#FACC15]'
+                    ? 'bg-[#FACC15] text-[#090D16] dark:bg-[#090D16] dark:text-[#FACC15]'
                     : pendingApplications.length > 0
-                      ? 'bg-[#FACC15] text-[#090D16]'
-                      : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                      ? 'bg-amber-400 text-[#090D16]'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
                 }`}
               >
                 {pendingApplications.length}
@@ -1116,21 +1186,21 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 setActiveTab('complaints');
                 void loadComplaints();
               }}
-              className={`min-h-[46px] px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+              className={`min-h-[46px] px-3.5 rounded-2xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 whitespace-nowrap transition-all cursor-pointer ${
                 activeTab === 'complaints'
-                  ? 'bg-[#FACC15] text-[#090D16] shadow-xs'
-                  : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                  ? 'bg-[#0F172A] text-white dark:bg-[#FACC15] dark:text-[#090D16] shadow-md shadow-slate-900/15 ring-1 ring-amber-400/40'
+                  : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 shadow-2xs'
               }`}
             >
               <MessageSquareWarning className="w-4 h-4 shrink-0" />
               <span className="truncate">Complaints</span>
               <span
-                className={`px-1.5 py-0.5 rounded-md text-[11px] tabular-nums shrink-0 ${
+                className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums shrink-0 ${
                   activeTab === 'complaints'
-                    ? 'bg-[#090D16] text-[#FACC15]'
+                    ? 'bg-[#FACC15] text-[#090D16] dark:bg-[#090D16] dark:text-[#FACC15]'
                     : pendingComplaintsCount > 0
                       ? 'bg-red-600 text-white'
-                      : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
                 }`}
               >
                 {pendingComplaintsCount}
@@ -1143,21 +1213,21 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 setActiveTab('bookings');
                 void loadRideBookings();
               }}
-              className={`min-h-[46px] px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+              className={`min-h-[46px] px-3.5 rounded-2xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 whitespace-nowrap transition-all cursor-pointer ${
                 activeTab === 'bookings'
-                  ? 'bg-[#FACC15] text-[#090D16] shadow-xs'
-                  : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                  ? 'bg-[#0F172A] text-white dark:bg-[#FACC15] dark:text-[#090D16] shadow-md shadow-slate-900/15 ring-1 ring-amber-400/40'
+                  : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 shadow-2xs'
               }`}
             >
               <Navigation className="w-4 h-4 shrink-0" />
               <span className="truncate">Live Rides</span>
               <span
-                className={`px-1.5 py-0.5 rounded-md text-[11px] tabular-nums shrink-0 ${
+                className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums shrink-0 ${
                   activeTab === 'bookings'
-                    ? 'bg-[#090D16] text-[#FACC15]'
+                    ? 'bg-[#FACC15] text-[#090D16] dark:bg-[#090D16] dark:text-[#FACC15]'
                     : activeBookingsCount > 0
                       ? 'bg-emerald-600 text-white'
-                      : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
                 }`}
               >
                 {activeBookingsCount}
@@ -1221,188 +1291,208 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   return (
                     <div
                       key={driver.id}
-                      className={`rounded-2xl bg-white dark:bg-[#111827] border shadow-xs dark:shadow-none p-3.5 sm:p-4 space-y-3.5 ${
+                      className={`rounded-2xl bg-white dark:bg-[#111827] border shadow-sm dark:shadow-none p-4 space-y-3.5 transition-colors ${
                         isBlocked
-                          ? 'border-red-300 dark:border-red-500/40 bg-red-50/20 dark:bg-red-950/10'
-                          : 'border-slate-200 dark:border-slate-800'
+                          ? 'border-red-300 dark:border-red-500/40 bg-red-50/25 dark:bg-red-950/15'
+                          : 'border-slate-200/90 dark:border-slate-800'
                       }`}
                     >
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                        <div className="flex items-center gap-3.5 flex-1 min-w-0">
-                          <div className="w-20 h-16 rounded-xl overflow-hidden bg-slate-100 dark:bg-[#090D16] shrink-0 border border-slate-200 dark:border-slate-800">
-                            <VehicleImage
-                              src={driver.photo_url}
-                              alt={driver.driver_name}
-                              vehicleType={driver.vehicle_type}
-                            />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">
-                                {driver.driver_name}
-                              </h3>
-                              <span className="font-plate text-xs font-bold px-2 py-0.5 rounded bg-[#FACC15] text-[#090D16]">
-                                {driver.vehicle_number}
-                              </span>
-                              {isBlocked && (
-                                <span className="text-xs font-extrabold text-red-600 dark:text-red-400">
-                                  · Suspended / Blocked
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">
-                              {driver.vehicle_type} · +91 {driver.mobile_number}
-                            </p>
-                            <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5 truncate">
-                              {driver.stand_area}
-                            </p>
-                            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-600 dark:text-slate-400">
-                              <span className="inline-flex items-center gap-1 font-semibold text-blue-700 dark:text-blue-400">
-                                <ShieldCheck className="w-3 h-3 shrink-0" />
-                                <span>
-                                  Approved by{' '}
-                                  {driver.approved_by ||
-                                    approverByPhone[cleanPhone] ||
-                                    'Owner Admin'}
-                                </span>
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <span className="inline-flex items-center gap-1 font-plate font-bold text-slate-700 dark:text-slate-300">
-                                <KeyRound className="w-3 h-3 text-amber-600 dark:text-[#FACC15]" />
-                                PIN: {driver.driver_pin || 'Not Set'}
-                              </span>
-                              {driver.whatsapp_number && driver.whatsapp_number !== driver.mobile_number && (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="text-emerald-700 dark:text-emerald-400 font-plate">
-                                    WA: +91 {driver.whatsapp_number}
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                          </div>
+                      {/* Top Executive Driver Profile Header */}
+                      <div className="flex items-start gap-3.5">
+                        <div className="w-20 h-18 sm:w-24 sm:h-20 rounded-xl overflow-hidden bg-slate-100 dark:bg-[#090D16] shrink-0 border border-slate-200 dark:border-slate-800 shadow-2xs">
+                          <VehicleImage
+                            src={driver.photo_url}
+                            alt={driver.driver_name}
+                            vehicleType={driver.vehicle_type}
+                          />
                         </div>
 
-                        {/* Quick Direct Call & WhatsApp Issue Resolution Buttons */}
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h3 className="text-base font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
+                              {driver.driver_name}
+                            </h3>
+
+                            {/* Authentic Indian High-Security Registration Plate (HSRP) Badge */}
+                            <span className="inline-flex items-stretch rounded-md border-[1.5px] border-slate-900/90 dark:border-amber-300/80 overflow-hidden shadow-2xs shrink-0 select-none">
+                              <span className="px-1 bg-[#1D4ED8] text-white text-[8px] font-extrabold tracking-tighter flex items-center justify-center leading-none">
+                                IND
+                              </span>
+                              <span className="px-2 py-0.5 bg-[#FACC15] text-[#090D16] font-plate text-[11px] sm:text-xs font-extrabold tracking-wider uppercase leading-tight">
+                                {driver.vehicle_number}
+                              </span>
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600 dark:text-slate-400">
+                            <span className="font-semibold text-slate-700 dark:text-slate-300">
+                              {driver.vehicle_type}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-plate font-bold text-slate-800 dark:text-slate-200">
+                              +91 {driver.mobile_number}
+                            </span>
+                            {isBlocked && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="font-extrabold text-red-600 dark:text-red-400">
+                                  Suspended
+                                </span>
+                              </>
+                            )}
+                          </div>
+
+                          <p className="text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1 truncate">
+                            <MapPin className="w-3.5 h-3.5 text-amber-600 dark:text-[#FACC15] shrink-0" />
+                            <span className="truncate">{driver.stand_area}</span>
+                          </p>
+
+                          {/* Sharp Approver & PIN Metadata Strip */}
+                          <div className="pt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+                            <span className="inline-flex items-center gap-1 font-bold text-blue-700 dark:text-blue-400">
+                              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                              <span>
+                                Approved by{' '}
+                                {driver.approved_by ||
+                                  approverByPhone[cleanPhone] ||
+                                  'Owner Admin'}
+                              </span>
+                            </span>
+
+                            <span className="inline-flex items-center gap-1 font-plate font-extrabold text-slate-800 dark:text-slate-200">
+                              <KeyRound className="w-3 h-3 text-amber-600 dark:text-[#FACC15] shrink-0" />
+                              <span>PIN: {driver.driver_pin || 'Not Set'}</span>
+                            </span>
+
+                            {driver.whatsapp_number &&
+                              driver.whatsapp_number !== driver.mobile_number && (
+                                <span className="font-plate font-semibold text-emerald-700 dark:text-emerald-400">
+                                  WA: +91 {driver.whatsapp_number}
+                                </span>
+                              )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Clean 2-Row Executive Action Bar */}
+                      <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-2">
+                        {/* Row 1: Call + WhatsApp + Available Status Pill */}
+                        <div className="grid grid-cols-3 gap-2">
                           <a
                             href={buildCallUrl(cleanPhone)}
-                            className="min-h-[40px] px-3 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/15 dark:hover:bg-blue-500/25 border border-blue-200 dark:border-blue-500/35 text-blue-700 dark:text-blue-300 text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                            className="min-h-[42px] px-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/15 dark:hover:bg-blue-500/25 border border-blue-200/90 dark:border-blue-500/35 text-blue-700 dark:text-blue-300 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                           >
                             <PhoneCall className="w-3.5 h-3.5 shrink-0" />
                             <span>Call</span>
                           </a>
+
                           <a
                             href={buildWhatsAppUrl(cleanWa)}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="min-h-[40px] px-3 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shadow-2xs"
+                            className="min-h-[42px] px-2.5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shadow-xs"
                           >
                             <WhatsAppIcon className="w-3.5 h-3.5 text-white shrink-0" />
                             <span>WhatsApp</span>
                           </a>
-                        </div>
-                      </div>
 
-                      {/* Admin 1-Tap Controls Row */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800/80">
-                        <div className="flex flex-wrap items-center gap-2">
-                          {!isBlocked && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void handleToggleAvailability(driver)}
-                              className={`min-h-[40px] px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-                                driver.is_available
-                                  ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/40 hover:bg-emerald-100 dark:hover:bg-emerald-500/25'
-                                  : 'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-300 border border-red-300 dark:border-red-500/40 hover:bg-red-100 dark:hover:bg-red-500/25'
-                              }`}
-                            >
-                              <span
-                                className={`h-2 w-2 rounded-full ${
-                                  driver.is_available
-                                    ? 'bg-emerald-500 dark:bg-emerald-400'
-                                    : 'bg-red-500 dark:bg-red-400'
-                                }`}
-                              />
-                              <span>{driver.is_available ? 'Available' : 'Busy'}</span>
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleToggleBlockDriver(driver)}
-                            className={`min-h-[40px] px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
-                              isBlocked
-                                ? 'bg-emerald-500 hover:bg-emerald-400 border-emerald-500 text-[#090D16]'
-                                : 'bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 border-amber-300 dark:border-amber-500/35 text-amber-800 dark:text-amber-200'
-                            }`}
-                          >
-                            {isBlocked ? (
-                              <>
-                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                                <span>Unblock</span>
-                              </>
-                            ) : (
-                              <>
-                                <Ban className="w-3.5 h-3.5 shrink-0" />
-                                <span>Block</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => openEditor(driver)}
-                            aria-label={`Edit ${driver.driver_name}`}
-                            className="min-h-[40px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                          >
-                            <Edit3 className="w-3.5 h-3.5 shrink-0" />
-                            <span>Edit</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => setDetailsDriver(driver)}
-                            aria-label={`View complete details for ${driver.driver_name}`}
-                            className="min-h-[40px] bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/15 dark:hover:bg-blue-500/25 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/35 rounded-xl px-3 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                          >
-                            <Eye className="w-3.5 h-3.5 shrink-0" />
-                            <span>Details</span>
-                          </button>
-
-                          {isConfirmingDelete ? (
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => void handleDelete(driver.id)}
-                                className="min-h-[40px] px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold cursor-pointer"
-                              >
-                                Delete?
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteId(null)}
-                                className="min-h-[40px] px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold cursor-pointer"
-                              >
-                                No
-                              </button>
+                          {isBlocked ? (
+                            <div className="min-h-[42px] px-2.5 rounded-xl bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/35 text-red-700 dark:text-red-300 text-xs font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap">
+                              <Ban className="w-3.5 h-3.5 shrink-0" />
+                              <span>Blocked</span>
                             </div>
                           ) : (
                             <button
                               type="button"
-                              onClick={() => setConfirmDeleteId(driver.id)}
-                              aria-label={`Delete ${driver.driver_name}`}
-                              className="min-h-[40px] min-w-[40px] rounded-xl bg-red-50 hover:bg-red-100 dark:bg-red-500/10 dark:hover:bg-red-500/20 text-red-600 dark:text-red-400 flex items-center justify-center transition-colors cursor-pointer"
+                              disabled={isBusy}
+                              onClick={() => void handleToggleAvailability(driver)}
+                              className={`min-h-[42px] px-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
+                                driver.is_available
+                                  ? 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/40'
+                                  : 'bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-500/40'
+                              }`}
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                              <span>{driver.is_available ? 'Available' : 'Busy'}</span>
                             </button>
                           )}
                         </div>
+
+                        {/* Row 2: Edit + Details + Block + Red Delete Icon */}
+                        {isConfirmingDelete ? (
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleDelete(driver.id)}
+                              className="min-h-[40px] px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                              <span>Confirm Delete</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="min-h-[40px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-center cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openEditor(driver)}
+                              aria-label={`Edit ${driver.driver_name}`}
+                              className="min-h-[40px] px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                              <span>Edit</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setDetailsDriver(driver)}
+                              aria-label={`View complete details for ${driver.driver_name}`}
+                              className="min-h-[40px] px-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 border border-indigo-200/80 dark:border-indigo-500/35 text-indigo-700 dark:text-indigo-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              <Eye className="w-3.5 h-3.5 shrink-0" />
+                              <span>Details</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleToggleBlockDriver(driver)}
+                              className={`min-h-[40px] px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
+                                isBlocked
+                                  ? 'bg-emerald-500 hover:bg-emerald-400 border-emerald-500 text-[#090D16]'
+                                  : 'bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 border-amber-300 dark:border-amber-500/35 text-amber-800 dark:text-amber-200'
+                              }`}
+                            >
+                              {isBlocked ? (
+                                <>
+                                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Unblock</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Ban className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Block</span>
+                                </>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(driver.id)}
+                              aria-label={`Delete ${driver.driver_name}`}
+                              className="min-h-[40px] min-w-[42px] rounded-xl bg-red-50 hover:bg-red-100 dark:bg-red-500/15 dark:hover:bg-red-500/25 border border-red-200/80 dark:border-red-500/35 text-red-600 dark:text-red-400 flex items-center justify-center transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
                   );
@@ -1576,8 +1666,13 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                           <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
                             {fullName}
                           </h3>
-                          <span className="font-plate text-xs font-bold px-2 py-0.5 rounded bg-[#FACC15] text-[#090D16]">
-                            {app.vehicle_number}
+                          <span className="inline-flex items-stretch rounded-md border-[1.5px] border-slate-900/90 dark:border-amber-300/80 overflow-hidden shadow-2xs shrink-0 select-none">
+                            <span className="px-1 bg-[#1D4ED8] text-white text-[8px] font-extrabold tracking-tighter flex items-center justify-center leading-none">
+                              IND
+                            </span>
+                            <span className="px-2 py-0.5 bg-[#FACC15] text-[#090D16] font-plate text-[11px] sm:text-xs font-extrabold tracking-wider uppercase leading-tight">
+                              {app.vehicle_number}
+                            </span>
                           </span>
                           <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
                             · {app.vehicle_type}
