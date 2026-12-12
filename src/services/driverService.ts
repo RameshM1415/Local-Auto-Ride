@@ -418,6 +418,115 @@ export async function findDriverByRegisteredPhone(
   return { driver: matchedLocal, error: '' };
 }
 
+export async function fetchDriverForVerification(
+  identifierInput: string,
+  fallbackDrivers: Driver[] = [],
+): Promise<{ driver: Driver | null; error: string }> {
+  const raw = identifierInput.trim();
+  if (!raw) {
+    return { driver: null, error: 'Invalid driver verification code.' };
+  }
+
+  const cleanPhone = sanitizeMobileNumber(raw);
+  const normalizedUpper = raw.toUpperCase();
+  const isLarId = /^LAR-\d{4,6}$/.test(normalizedUpper);
+  const larSuffix = isLarId ? normalizedUpper.replace('LAR-', '') : '';
+
+  const matchInList = (list: Driver[]): Driver | null => {
+    const byId = list.find((d) => d.id === raw);
+    if (byId) return byId;
+
+    if (cleanPhone.length === 10) {
+      const byPhone = list.find((d) => sanitizeMobileNumber(d.mobile_number) === cleanPhone);
+      if (byPhone) return byPhone;
+    }
+
+    if (isLarId && larSuffix) {
+      const byLar = list.find((d) => {
+        const suffix = (sanitizeMobileNumber(d.mobile_number).slice(-5) || '00000').padStart(5, '0');
+        return suffix === larSuffix;
+      });
+      if (byLar) return byLar;
+    }
+
+    return null;
+  };
+
+  if (supabase && isSupabaseConfigured) {
+    try {
+      // 1. Direct lookup by `id` (UUID or string primary key)
+      const { data: idRows, error: idErr } = await supabase
+        .from(DRIVERS_TABLE)
+        .select('*')
+        .eq('id', raw)
+        .limit(1);
+
+      if (!idErr && Array.isArray(idRows) && idRows.length > 0) {
+        return {
+          driver: normalizeDriverRow(idRows[0] as Record<string, unknown>),
+          error: '',
+        };
+      }
+
+      // 2. Lookup by 10-digit mobile number variants
+      if (cleanPhone.length === 10) {
+        const variants = [cleanPhone, `91${cleanPhone}`, `+91${cleanPhone}`];
+        const { data: phoneRows, error: phoneErr } = await supabase
+          .from(DRIVERS_TABLE)
+          .select('*')
+          .in('mobile_number', variants)
+          .limit(1);
+
+        if (!phoneErr && Array.isArray(phoneRows) && phoneRows.length > 0) {
+          return {
+            driver: normalizeDriverRow(phoneRows[0] as Record<string, unknown>),
+            error: '',
+          };
+        }
+
+        if (phoneErr && /mobile_number|column/i.test(phoneErr.message || '')) {
+          const { data: altRows, error: altErr } = await supabase
+            .from(DRIVERS_TABLE)
+            .select('*')
+            .in('phone', variants)
+            .limit(1);
+
+          if (!altErr && Array.isArray(altRows) && altRows.length > 0) {
+            return {
+              driver: normalizeDriverRow(altRows[0] as Record<string, unknown>),
+              error: '',
+            };
+          }
+        }
+      }
+
+      // 3. Fallback full-table match (supports LAR-xxxxx IDs or custom IDs)
+      const { data: allRows, error: allErr } = await supabase.from(DRIVERS_TABLE).select('*');
+      if (!allErr && Array.isArray(allRows)) {
+        const normalizedAll = allRows.map((row) =>
+          normalizeDriverRow(row as Record<string, unknown>),
+        );
+        const found = matchInList(normalizedAll);
+        if (found) {
+          return { driver: found, error: '' };
+        }
+      }
+    } catch {
+      // Fall through to local/in-memory fallback
+    }
+  }
+
+  const fromFallback = matchInList(fallbackDrivers) || matchInList(readLocalDrivers());
+  if (fromFallback) {
+    return { driver: fromFallback, error: '' };
+  }
+
+  return {
+    driver: null,
+    error: 'No registered driver found for this verification QR code.',
+  };
+}
+
 export function verifyDriverPin(
   driver: Driver,
   pinInput: string,

@@ -37,6 +37,7 @@ import { RideHistoryModal } from './components/RideHistoryModal';
 import { SettingsModal } from './components/SettingsModal';
 import { SupportCareModal } from './components/SupportCareModal';
 import { VerificationPortalModal } from './components/VerificationPortalModal';
+import { VerifiedDriverProfileModal } from './components/VerifiedDriverProfileModal';
 import { useBackHandler } from './hooks/useBackHandler';
 import { useTheme } from './hooks/useTheme';
 import { APP_SETTINGS_TABLE, DRIVERS_TABLE, RIDE_BOOKINGS_TABLE } from './lib/supabase';
@@ -52,7 +53,13 @@ import {
   getStoredLoggedInAgent,
   saveLoggedInAgent,
 } from './services/driverApplicationService';
-import { buildCallUrl, clearLocalAppCache, fetchAllDrivers, updateDriver } from './services/driverService';
+import {
+  buildCallUrl,
+  clearLocalAppCache,
+  fetchAllDrivers,
+  fetchDriverForVerification,
+  updateDriver,
+} from './services/driverService';
 import {
   clearAdminSession,
   hasStoredAdminSession,
@@ -215,6 +222,19 @@ export default function App() {
   const [isAdminDashboardOpen, setIsAdminDashboardOpen] = useState<boolean>(() =>
     hasStoredAdminSession(),
   );
+
+  // Official QR Driver Verification Sheet (?verify_driver=...)
+  const [verifyDriverQuery, setVerifyDriverQuery] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      return new URLSearchParams(window.location.search).get('verify_driver')?.trim() || '';
+    } catch {
+      return '';
+    }
+  });
+  const [verifiedProfileDriver, setVerifiedProfileDriver] = useState<Driver | null>(null);
+  const [isLoadingVerifiedProfile, setIsLoadingVerifiedProfile] = useState(false);
+  const [verifiedProfileError, setVerifiedProfileError] = useState('');
 
   // 4-tap secret admin access within 2 seconds
   const tapTimestampsRef = useRef<number[]>([]);
@@ -1024,7 +1044,63 @@ export default function App() {
     }
   };
 
+  const handleCloseVerifiedProfile = useCallback(() => {
+    setVerifyDriverQuery('');
+    setVerifiedProfileDriver(null);
+    setVerifiedProfileError('');
+    setIsLoadingVerifiedProfile(false);
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('verify_driver')) {
+        url.searchParams.delete('verify_driver');
+        const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+        window.history.replaceState(window.history.state, '', nextUrl);
+      }
+    } catch {
+      // Ignore history URL update errors
+    }
+  }, []);
+
+  // Automatically fetch live driver profile from Supabase when opened with ?verify_driver=...
+  useEffect(() => {
+    if (!verifyDriverQuery) return;
+    let isCancelled = false;
+    setIsLoadingVerifiedProfile(true);
+    setVerifiedProfileError('');
+
+    fetchDriverForVerification(verifyDriverQuery, drivers)
+      .then(({ driver, error }) => {
+        if (isCancelled) return;
+        setVerifiedProfileDriver(driver);
+        setVerifiedProfileError(error);
+      })
+      .catch(() => {
+        if (isCancelled) return;
+        setVerifiedProfileDriver(null);
+        setVerifiedProfileError('Unable to verify driver profile right now. Please try again.');
+      })
+      .finally(() => {
+        if (!isCancelled) {
+          setIsLoadingVerifiedProfile(false);
+        }
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [verifyDriverQuery]);
+
+  // Keep verified profile synced with live driver updates if already open
+  useEffect(() => {
+    if (!verifiedProfileDriver) return;
+    const latest = drivers.find((d) => d.id === verifiedProfileDriver.id);
+    if (latest && latest !== verifiedProfileDriver) {
+      setVerifiedProfileDriver(latest);
+    }
+  }, [drivers, verifiedProfileDriver]);
+
   // Global Android hardware Back button & side-swipe gesture stack for all top-level modals/overlays
+  useBackHandler('verified-driver-profile', Boolean(verifyDriverQuery), handleCloseVerifiedProfile);
   useBackHandler('support-care', isSupportCareOpen, () => setIsSupportCareOpen(false));
   useBackHandler('ride-history', isRideHistoryOpen, () => setIsRideHistoryOpen(false));
   useBackHandler('customer-otp', isCustomerOtpOpen, handleCloseCustomerOtp);
@@ -1681,6 +1757,19 @@ export default function App() {
 
       {/* Google Play Store Ready Privacy Policy Modal */}
       <PrivacyPolicyModal isOpen={isPrivacyOpen} onClose={() => setIsPrivacyOpen(false)} />
+
+      {/* Full-Screen Official Verified Driver Profile Sheet (?verify_driver=...) */}
+      <VerifiedDriverProfileModal
+        isOpen={Boolean(verifyDriverQuery)}
+        isLoading={isLoadingVerifiedProfile}
+        driver={verifiedProfileDriver}
+        errorMessage={verifiedProfileError}
+        onClose={handleCloseVerifiedProfile}
+        onBookRide={(driver) => {
+          handleCloseVerifiedProfile();
+          void triggerGeneratePickupOtp(driver);
+        }}
+      />
 
       {/* Brief Filter Reset Toast */}
       {filterToastMessage && (
