@@ -24,6 +24,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useBackHandler } from '../hooks/useBackHandler';
+import { DRIVER_APPLICATIONS_TABLE, DRIVERS_TABLE } from '../lib/supabase';
 import {
   approveDriverApplication,
   buildApplicantWhatsAppVerifyUrl,
@@ -35,6 +36,7 @@ import {
   getPermanentDriverIdFromPhone,
   rejectDriverApplication,
 } from '../services/driverApplicationService';
+import { subscribeToRealtimeTables } from '../services/realtimeSyncService';
 import {
   buildCallUrl,
   formatVehicleNumber,
@@ -123,9 +125,32 @@ export const AgentDashboardModal: React.FC<AgentDashboardModalProps> = ({
   }, []);
 
   useEffect(() => {
-    if (isOpen && agent) {
-      void loadApplications();
-    }
+    if (!isOpen || !agent) return;
+    void loadApplications();
+
+    const silentRefresh = async () => {
+      try {
+        const loaded = await fetchPendingDriverApplications();
+        setApplications(loaded);
+      } catch {
+        // Preserve existing list on transient error
+      }
+    };
+
+    const unsubscribe = subscribeToRealtimeTables({
+      channelName: 'lar-agent-dashboard-live',
+      tables: [DRIVER_APPLICATIONS_TABLE, DRIVERS_TABLE],
+      onTableChange: () => {
+        void silentRefresh();
+      },
+      onFallbackPoll: () => {
+        void silentRefresh();
+      },
+    });
+
+    return () => {
+      unsubscribe();
+    };
   }, [isOpen, agent, loadApplications]);
 
   const pendingApps = useMemo(() => {

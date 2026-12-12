@@ -291,10 +291,7 @@ export const SupportCareModal: React.FC<SupportCareModalProps> = ({
                 <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
                   <button
                     type="button"
-                    onClick={() => {
-                      onClose();
-                      onOpenPrivacyPolicy();
-                    }}
+                    onClick={onOpenPrivacyPolicy}
                     className="text-xs font-bold text-blue-600 dark:text-[#FACC15] hover:underline cursor-pointer"
                   >
                     View Privacy &amp; Safety Policy →

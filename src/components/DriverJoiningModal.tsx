@@ -21,6 +21,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { DRIVER_APPLICATIONS_TABLE, DRIVERS_TABLE } from '../lib/supabase';
 import {
   clearPendingApplicationPhone,
   fetchApplicationStatusByPhone,
@@ -35,6 +36,7 @@ import {
   sanitizeMobileNumber,
   uploadVehiclePhoto,
 } from '../services/driverService';
+import { subscribeToRealtimeTables } from '../services/realtimeSyncService';
 import type { DriverApplication, VehicleType } from '../types/driver';
 
 interface DriverJoiningModalProps {
@@ -113,6 +115,43 @@ export const DriverJoiningModal: React.FC<DriverJoiningModalProps> = ({
       cancelled = true;
     };
   }, [isOpen]);
+
+  // Real-time live approval sync: immediately unlocks Approved status + PIN when Admin/Agent approves
+  useEffect(() => {
+    if (!isOpen) return;
+    const trackedPhone = sanitizeMobileNumber(
+      currentApplication?.phone || currentApplication?.mobile_number || statusLookupPhone,
+    );
+    if (trackedPhone.length !== 10) return;
+
+    let active = true;
+    const refreshStatus = async () => {
+      try {
+        const latest = await fetchApplicationStatusByPhone(trackedPhone);
+        if (active && latest) {
+          setCurrentApplication(latest);
+        }
+      } catch {
+        // Keep current status on transient error
+      }
+    };
+
+    const unsubscribe = subscribeToRealtimeTables({
+      channelName: `lar-driver-approval-${trackedPhone}`,
+      tables: [DRIVER_APPLICATIONS_TABLE, DRIVERS_TABLE],
+      onTableChange: () => {
+        void refreshStatus();
+      },
+      onFallbackPoll: () => {
+        void refreshStatus();
+      },
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [isOpen, statusLookupPhone, currentApplication?.phone, currentApplication?.mobile_number]);
 
   if (!isOpen) return null;
 

@@ -97,6 +97,7 @@ alter table public.ride_bookings enable row level security;
 create policy "Public read ride bookings" on public.ride_bookings for select using (true);
 create policy "Public create ride booking" on public.ride_bookings for insert with check (true);
 create policy "Public update ride bookings" on public.ride_bookings for update using (true);
+create policy "Admin delete ride bookings" on public.ride_bookings for delete using (true);
 
 insert into storage.buckets (id, name, public)
 values ('vehicle-photos', 'vehicle-photos', true)
@@ -177,4 +178,11 @@ alter table public.user_complaints enable row level security;
 create policy "Public create user complaints" on public.user_complaints for insert with check (true);
 create policy "Admin read user complaints" on public.user_complaints for select using (true);
 create policy "Admin update user complaints" on public.user_complaints for update using (true);
-create policy "Admin delete user complaints" on public.user_complaints for delete using (true);`;
+create policy "Admin delete user complaints" on public.user_complaints for delete using (true);
+
+-- Enable Supabase Realtime live updates on all tables:
+alter publication supabase_realtime add table public.drivers;
+alter publication supabase_realtime add table public.driver_applications;
+alter publication supabase_realtime add table public.ride_bookings;
+alter publication supabase_realtime add table public.user_complaints;
+alter publication supabase_realtime add table public.verification_agents;`;

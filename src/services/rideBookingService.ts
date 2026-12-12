@@ -577,3 +577,61 @@ export async function expireRideBooking(bookingId: string): Promise<RideBooking 
   upsertLocalBooking(updated);
   return updated;
 }
+
+export async function fetchAllRideBookings(limit = 40): Promise<RideBooking[]> {
+  if (supabase && isSupabaseConfigured) {
+    try {
+      const { data, error } = await supabase
+        .from(RIDE_BOOKINGS_TABLE)
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(limit);
+
+      if (!error && Array.isArray(data)) {
+        const normalized = data
+          .map((row) => normalizeBookingRow(row as Record<string, unknown>))
+          .filter((item): item is RideBooking => item !== null);
+        return normalized;
+      }
+    } catch {
+      // Fall back to local bookings below
+    }
+  }
+
+  return readLocalBookings()
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+    .slice(0, limit);
+}
+
+export async function deleteRideBookingsBulk(bookingIds: string[]): Promise<boolean> {
+  const uniqueIds = Array.from(new Set(bookingIds.filter(Boolean)));
+  if (uniqueIds.length === 0) return true;
+
+  const remoteIds = uniqueIds.filter((id) => !id.startsWith('local-booking-'));
+
+  if (supabase && isSupabaseConfigured && remoteIds.length > 0) {
+    const { error } = await supabase
+      .from(RIDE_BOOKINGS_TABLE)
+      .delete()
+      .in('id', remoteIds);
+
+    if (error) {
+      throw new Error(
+        `Unable to delete ride booking(s) from Supabase: ${error.message}`,
+      );
+    }
+  }
+
+  const deletedSet = new Set(uniqueIds);
+  for (const id of uniqueIds) {
+    clearRideAcceptedAt(id);
+  }
+  const remainingLocal = readLocalBookings().filter((b) => !deletedSet.has(b.id));
+  writeLocalBookings(remainingLocal);
+  return true;
+}
+
+export async function deleteRideBooking(bookingId: string): Promise<boolean> {
+  if (!bookingId) return false;
+  return deleteRideBookingsBulk([bookingId]);
+}

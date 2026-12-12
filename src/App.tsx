@@ -38,12 +38,19 @@ import { SupportCareModal } from './components/SupportCareModal';
 import { VerificationPortalModal } from './components/VerificationPortalModal';
 import { useBackHandler } from './hooks/useBackHandler';
 import { useTheme } from './hooks/useTheme';
+import { DRIVERS_TABLE, RIDE_BOOKINGS_TABLE } from './lib/supabase';
 import {
   clearLoggedInAgent,
   getStoredLoggedInAgent,
   saveLoggedInAgent,
 } from './services/driverApplicationService';
 import { buildCallUrl, clearLocalAppCache, fetchAllDrivers, updateDriver } from './services/driverService';
+import {
+  clearAdminSession,
+  hasStoredAdminSession,
+  saveAdminSession,
+  subscribeToRealtimeTables,
+} from './services/realtimeSyncService';
 import {
   AUTO_EXPIRE_DISTANCE_METERS,
   calculateDistanceMeters,
@@ -189,8 +196,14 @@ export default function App() {
   const [isVerificationPortalOpen, setIsVerificationPortalOpen] = useState(false);
   const [prefillDriverLoginPhone, setPrefillDriverLoginPhone] = useState('');
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
+  // Persistent Owner Admin session (restored automatically on refresh until explicit Logout)
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(() =>
+    hasStoredAdminSession(),
+  );
   const [isAdminLoginOpen, setIsAdminLoginOpen] = useState(false);
-  const [isAdminDashboardOpen, setIsAdminDashboardOpen] = useState(false);
+  const [isAdminDashboardOpen, setIsAdminDashboardOpen] = useState<boolean>(() =>
+    hasStoredAdminSession(),
+  );
 
   // 4-tap secret admin access within 2 seconds
   const tapTimestampsRef = useRef<number[]>([]);
@@ -236,9 +249,51 @@ export default function App() {
     }
   }, []);
 
+  const syncDriversLive = useCallback(async () => {
+    try {
+      const { drivers: loaded } = await fetchAllDrivers();
+      setDrivers(loaded);
+    } catch {
+      // Keep existing live list on transient network glitch
+    }
+  }, []);
+
   useEffect(() => {
     loadDrivers(false);
   }, [loadDrivers]);
+
+  // Global real-time two-way sync for User & Driver screens (Supabase Realtime + 3s fallback)
+  useEffect(() => {
+    const unsubscribe = subscribeToRealtimeTables({
+      channelName: 'lar-global-live-sync',
+      tables: [DRIVERS_TABLE, RIDE_BOOKINGS_TABLE],
+      storageKeys: ['local_auto_ride_drivers_v1', 'local_auto_ride_bookings_v1'],
+      onTableChange: (table) => {
+        if (table === DRIVERS_TABLE) {
+          void syncDriversLive();
+        } else if (table === RIDE_BOOKINGS_TABLE) {
+          if (activeCustomerBookingId) {
+            void fetchRideBookingById(activeCustomerBookingId).then((latest) => {
+              if (latest) setActiveCustomerBooking(latest);
+            });
+          }
+          if (activeDriverBookingId) {
+            void fetchRideBookingById(activeDriverBookingId).then((latest) => {
+              if (latest) setActiveDriverBooking(latest);
+            });
+          }
+          setRideHistoryList(getRecentRideHistory());
+        }
+      },
+      onFallbackPoll: () => {
+        void syncDriversLive();
+      },
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [syncDriversLive, activeCustomerBookingId, activeDriverBookingId]);
 
   useEffect(() => {
     if (!locationRequestedRef.current) {
@@ -246,6 +301,19 @@ export default function App() {
       requestUserLocation();
     }
   }, [requestUserLocation]);
+
+  const handleAdminAuthenticated = () => {
+    saveAdminSession();
+    setIsAdminAuthenticated(true);
+    setIsAdminLoginOpen(false);
+    setIsAdminDashboardOpen(true);
+  };
+
+  const handleAdminLogout = () => {
+    clearAdminSession();
+    setIsAdminAuthenticated(false);
+    setIsAdminDashboardOpen(false);
+  };
 
   const handleSecretHeaderTap = () => {
     const now = Date.now();
@@ -256,7 +324,12 @@ export default function App() {
     if (recent.length >= 4) {
       tapTimestampsRef.current = [];
       if (isAdminDashboardOpen) return;
-      setIsAdminLoginOpen(true);
+      if (isAdminAuthenticated || hasStoredAdminSession()) {
+        setIsAdminAuthenticated(true);
+        setIsAdminDashboardOpen(true);
+      } else {
+        setIsAdminLoginOpen(true);
+      }
     }
   };
 
@@ -1397,10 +1470,7 @@ export default function App() {
       <AdminLoginModal
         isOpen={isAdminLoginOpen}
         onClose={() => setIsAdminLoginOpen(false)}
-        onAuthenticated={() => {
-          setIsAdminLoginOpen(false);
-          setIsAdminDashboardOpen(true);
-        }}
+        onAuthenticated={handleAdminAuthenticated}
       />
 
       {/* Admin Dashboard */}
@@ -1408,6 +1478,8 @@ export default function App() {
         isOpen={isAdminDashboardOpen}
         drivers={drivers}
         onClose={() => setIsAdminDashboardOpen(false)}
+        onLogout={handleAdminLogout}
+        onSyncDrivers={syncDriversLive}
         onDriversChange={(updater) => setDrivers(updater)}
       />
 
@@ -1475,7 +1547,6 @@ export default function App() {
           await loadDrivers(true);
         }}
         onOpenFullPrivacy={() => {
-          setIsSettingsOpen(false);
           setIsPrivacyOpen(true);
         }}
       />

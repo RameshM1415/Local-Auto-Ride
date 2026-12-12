@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  BellRing,
   Calendar,
   Check,
   CheckCircle2,
@@ -12,9 +13,12 @@ import {
   Eye,
   KeyRound,
   Loader2,
+  LogOut,
   Mail,
   MapPin,
   MessageSquareWarning,
+  MoreVertical,
+  Navigation,
   PhoneCall,
   Plus,
   RefreshCw,
@@ -27,7 +31,15 @@ import {
   X,
 } from 'lucide-react';
 import { useBackHandler } from '../hooks/useBackHandler';
-import { isSupabaseConfigured, SUPABASE_SETUP_SQL } from '../lib/supabase';
+import {
+  DRIVER_APPLICATIONS_TABLE,
+  DRIVERS_TABLE,
+  isSupabaseConfigured,
+  RIDE_BOOKINGS_TABLE,
+  SUPABASE_SETUP_SQL,
+  USER_COMPLAINTS_TABLE,
+  VERIFICATION_AGENTS_TABLE,
+} from '../lib/supabase';
 import {
   approveDriverApplication,
   buildApplicantWhatsAppVerifyUrl,
@@ -59,10 +71,21 @@ import {
   deleteUserComplaint,
   fetchUserComplaints,
   formatComplaintDateTime,
-  subscribeToUserComplaints,
   updateUserComplaintStatus,
   type UserComplaint,
 } from '../services/complaintService';
+import {
+  playAdminNotificationChime,
+  subscribeToRealtimeTables,
+} from '../services/realtimeSyncService';
+import {
+  buildGoogleMapsNavigationUrl,
+  deleteRideBooking,
+  deleteRideBookingsBulk,
+  expireRideBooking,
+  fetchAllRideBookings,
+  type RideBooking,
+} from '../services/rideBookingService';
 import type {
   Driver,
   DriverApplication,
@@ -78,15 +101,19 @@ interface AdminDashboardModalProps {
   isOpen: boolean;
   drivers: Driver[];
   onClose: () => void;
+  onLogout: () => void;
+  onSyncDrivers: () => Promise<void>;
   onDriversChange: (updater: (prev: Driver[]) => Driver[]) => void;
 }
 
-type AdminTab = 'live' | 'pending' | 'complaints' | 'add' | 'add-agent';
+type AdminTab = 'live' | 'pending' | 'complaints' | 'bookings' | 'add' | 'add-agent';
 
 export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   isOpen,
   drivers,
   onClose,
+  onLogout,
+  onSyncDrivers,
   onDriversChange,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('live');
@@ -163,6 +190,44 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [busyComplaintId, setBusyComplaintId] = useState<string | null>(null);
   const [confirmDeleteComplaintId, setConfirmDeleteComplaintId] = useState<string | null>(null);
 
+  // Real-time Ride Bookings state + 3-dot menu & WhatsApp-style Long-Press Multi-Select
+  const [rideBookings, setRideBookings] = useState<RideBooking[]>([]);
+  const [isLoadingBookings, setIsLoadingBookings] = useState(false);
+  const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
+  const [openBookingMenuId, setOpenBookingMenuId] = useState<string | null>(null);
+  const [confirmDeleteBooking, setConfirmDeleteBooking] = useState<RideBooking | null>(null);
+  const [isBookingSelectMode, setIsBookingSelectMode] = useState(false);
+  const [selectedBookingIds, setSelectedBookingIds] = useState<string[]>([]);
+  const [isBulkDeletingBookings, setIsBulkDeletingBookings] = useState(false);
+  const [bookingActionError, setBookingActionError] = useState('');
+  const [bookingToast, setBookingToast] = useState('');
+  const bookingToastTimerRef = useRef<number | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressStartRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressNextCardClickRef = useRef(false);
+
+  // Live notification banner when new complaints / applications / bookings arrive
+  const [liveAlert, setLiveAlert] = useState<{
+    message: string;
+    targetTab: AdminTab;
+  } | null>(null);
+  const liveAlertTimerRef = useRef<number | null>(null);
+  const hasInitializedLiveRefs = useRef(false);
+  const seenPendingIdsRef = useRef<Set<string>>(new Set());
+  const seenComplaintIdsRef = useRef<Set<string>>(new Set());
+  const seenBookingIdsRef = useRef<Set<string>>(new Set());
+
+  const triggerLiveAlert = useCallback((message: string, targetTab: AdminTab) => {
+    playAdminNotificationChime();
+    setLiveAlert({ message, targetTab });
+    if (liveAlertTimerRef.current !== null) {
+      window.clearTimeout(liveAlertTimerRef.current);
+    }
+    liveAlertTimerRef.current = window.setTimeout(() => {
+      setLiveAlert(null);
+    }, 6500);
+  }, []);
+
   const loadComplaints = useCallback(async () => {
     setIsLoadingComplaints(true);
     try {
@@ -170,6 +235,16 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
       setComplaints(list);
     } finally {
       setIsLoadingComplaints(false);
+    }
+  }, []);
+
+  const loadRideBookings = useCallback(async () => {
+    setIsLoadingBookings(true);
+    try {
+      const list = await fetchAllRideBookings(50);
+      setRideBookings(list);
+    } finally {
+      setIsLoadingBookings(false);
     }
   }, []);
 
@@ -190,20 +265,20 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     }
   }, []);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    let cancelled = false;
-    setIsLoadingAgents(true);
-
-    const loadAdminExtras = async () => {
+  const syncAllAdminTables = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setIsLoadingAgents(true);
+      }
       try {
-        const [apps, pendingRows, loadedAgents, loadedComplaints] = await Promise.all([
-          fetchAllDriverApplications(),
-          fetchPendingDriverApplications(),
-          fetchAllVerificationAgents(),
-          fetchUserComplaints(),
-        ]);
-        if (cancelled) return;
+        const [apps, pendingRows, loadedAgents, loadedComplaints, loadedBookings] =
+          await Promise.all([
+            fetchAllDriverApplications(),
+            fetchPendingDriverApplications(),
+            fetchAllVerificationAgents(),
+            fetchUserComplaints(),
+            fetchAllRideBookings(50),
+          ]);
 
         const map: Record<string, string> = {};
         const appMap: Record<string, DriverApplication> = {};
@@ -218,14 +293,51 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
             }
           }
         }
+
+        // Detect brand-new incoming items for instant live notification chime & banner
+        if (hasInitializedLiveRefs.current) {
+          const newPending = pendingRows.find((row) => !seenPendingIdsRef.current.has(row.id));
+          const newComplaint = loadedComplaints.find(
+            (row) => row.status === 'Pending' && !seenComplaintIdsRef.current.has(row.id),
+          );
+          const newBooking = loadedBookings.find(
+            (row) =>
+              (row.status === 'pending' || row.status === 'accepted') &&
+              !seenBookingIdsRef.current.has(row.id),
+          );
+
+          if (newComplaint) {
+            triggerLiveAlert(
+              `New Complaint from ${newComplaint.user_name}`,
+              'complaints',
+            );
+          } else if (newPending) {
+            triggerLiveAlert(
+              `New Driver Joining Request: ${getApplicationFullName(newPending)}`,
+              'pending',
+            );
+          } else if (newBooking) {
+            triggerLiveAlert(
+              `New Ride Booking · OTP #${newBooking.ride_pin}`,
+              'bookings',
+            );
+          }
+        }
+
+        seenPendingIdsRef.current = new Set(pendingRows.map((row) => row.id));
+        seenComplaintIdsRef.current = new Set(loadedComplaints.map((row) => row.id));
+        seenBookingIdsRef.current = new Set(loadedBookings.map((row) => row.id));
+        hasInitializedLiveRefs.current = true;
+
         setApproverByPhone(map);
         setApplicationsByPhone(appMap);
         setPendingApplications(pendingRows);
         setPendingError('');
         setAgents(loadedAgents);
         setComplaints(loadedComplaints);
+        setRideBookings(loadedBookings);
       } catch (err) {
-        if (!cancelled) {
+        if (!silent) {
           setPendingError(
             err instanceof Error && err.message
               ? err.message
@@ -233,24 +345,119 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
           );
         }
       } finally {
-        if (!cancelled) {
+        if (!silent) {
           setIsLoadingAgents(false);
         }
       }
-    };
+    },
+    [triggerLiveAlert],
+  );
 
-    void loadAdminExtras();
-    const unsubscribeComplaints = subscribeToUserComplaints((updatedComplaints) => {
-      if (!cancelled) {
-        setComplaints(updatedComplaints);
+  useEffect(() => {
+    if (!isOpen) {
+      hasInitializedLiveRefs.current = false;
+      setLiveAlert(null);
+      if (liveAlertTimerRef.current !== null) {
+        window.clearTimeout(liveAlertTimerRef.current);
+        liveAlertTimerRef.current = null;
       }
+      return;
+    }
+
+    void syncAllAdminTables(false);
+
+    const unsubscribeRealtime = subscribeToRealtimeTables({
+      channelName: 'lar-admin-dashboard-live',
+      tables: [
+        DRIVERS_TABLE,
+        DRIVER_APPLICATIONS_TABLE,
+        USER_COMPLAINTS_TABLE,
+        RIDE_BOOKINGS_TABLE,
+        VERIFICATION_AGENTS_TABLE,
+      ],
+      storageKeys: [
+        'local_auto_ride_user_complaints_v1',
+        'local_auto_ride_bookings_v1',
+        'local_auto_ride_drivers_v1',
+        'local_auto_ride_applications_v1',
+      ],
+      windowEvents: ['local-auto-ride:complaints-updated'],
+      onTableChange: (table) => {
+        if (table === DRIVERS_TABLE) {
+          void onSyncDrivers();
+        } else {
+          void syncAllAdminTables(true);
+        }
+      },
+      onFallbackPoll: () => {
+        void onSyncDrivers();
+        void syncAllAdminTables(true);
+      },
     });
 
     return () => {
-      cancelled = true;
-      unsubscribeComplaints();
+      unsubscribeRealtime();
+      if (liveAlertTimerRef.current !== null) {
+        window.clearTimeout(liveAlertTimerRef.current);
+        liveAlertTimerRef.current = null;
+      }
+      if (bookingToastTimerRef.current !== null) {
+        window.clearTimeout(bookingToastTimerRef.current);
+        bookingToastTimerRef.current = null;
+      }
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
     };
-  }, [isOpen]);
+  }, [isOpen, onSyncDrivers, syncAllAdminTables]);
+
+  // Exit booking selection mode or open dropdown when switching tabs or closing modal
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'bookings') {
+      setIsBookingSelectMode(false);
+      setSelectedBookingIds([]);
+      setOpenBookingMenuId(null);
+      setConfirmDeleteBooking(null);
+      setBookingActionError('');
+    }
+  }, [isOpen, activeTab]);
+
+  // Keep selectedBookingIds pruned to currently existing bookings
+  useEffect(() => {
+    if (selectedBookingIds.length === 0) return;
+    const existingSet = new Set(rideBookings.map((b) => b.id));
+    setSelectedBookingIds((prev) => {
+      const filtered = prev.filter((id) => existingSet.has(id));
+      return filtered.length === prev.length ? prev : filtered;
+    });
+  }, [rideBookings, selectedBookingIds.length]);
+
+  // Close 3-dot dropdown on outside click
+  useEffect(() => {
+    if (!openBookingMenuId) return;
+    const handleOutsideClick = () => setOpenBookingMenuId(null);
+    window.addEventListener('click', handleOutsideClick);
+    return () => {
+      window.removeEventListener('click', handleOutsideClick);
+    };
+  }, [openBookingMenuId]);
+
+  const showBookingToast = useCallback((message: string) => {
+    setBookingToast(message);
+    if (bookingToastTimerRef.current !== null) {
+      window.clearTimeout(bookingToastTimerRef.current);
+    }
+    bookingToastTimerRef.current = window.setTimeout(() => {
+      setBookingToast('');
+    }, 2800);
+  }, []);
+
+  const exitBookingSelectMode = useCallback(() => {
+    setIsBookingSelectMode(false);
+    setSelectedBookingIds([]);
+    setOpenBookingMenuId(null);
+  }, []);
 
   useBackHandler('admin-edit-driver', isOpen && editingDriver !== null, () =>
     setEditingDriver(null),
@@ -261,16 +468,151 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   useBackHandler('admin-pending-lightbox', isOpen && zoomedPendingPhoto !== null, () =>
     setZoomedPendingPhoto(null),
   );
+  useBackHandler(
+    'admin-booking-delete-confirm',
+    isOpen && confirmDeleteBooking !== null,
+    () => setConfirmDeleteBooking(null),
+  );
+  useBackHandler(
+    'admin-booking-multiselect',
+    isOpen && activeTab === 'bookings' && isBookingSelectMode,
+    exitBookingSelectMode,
+  );
 
   if (!isOpen) return null;
 
   const approvedDrivers = drivers.filter((d) => d.is_approved);
   const availableCount = approvedDrivers.filter((d) => d.is_available).length;
   const pendingComplaintsCount = complaints.filter((c) => c.status === 'Pending').length;
+  const activeBookingsCount = rideBookings.filter(
+    (b) => b.status === 'pending' || b.status === 'accepted',
+  ).length;
+  const allBookingsSelected =
+    rideBookings.length > 0 && selectedBookingIds.length === rideBookings.length;
   const visibleComplaints =
     complaintFilter === 'all'
       ? complaints
       : complaints.filter((c) => c.status === complaintFilter);
+
+  const cancelLongPressTimer = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressStartRef.current = null;
+  };
+
+  const toggleBookingSelection = (bookingId: string) => {
+    setSelectedBookingIds((prev) =>
+      prev.includes(bookingId) ? prev.filter((id) => id !== bookingId) : [...prev, bookingId],
+    );
+  };
+
+  const handleToggleSelectAllBookings = () => {
+    if (allBookingsSelected) {
+      setSelectedBookingIds([]);
+    } else {
+      setSelectedBookingIds(rideBookings.map((b) => b.id));
+    }
+  };
+
+  const handleBookingCardPointerDown = (
+    e: React.PointerEvent<HTMLDivElement>,
+    bookingId: string,
+  ) => {
+    if (isBookingSelectMode || e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('a, button')) return;
+
+    cancelLongPressTimer();
+    longPressStartRef.current = { x: e.clientX, y: e.clientY };
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      suppressNextCardClickRef.current = true;
+      try {
+        navigator.vibrate?.(20);
+      } catch {
+        // Ignore vibrate errors
+      }
+      setOpenBookingMenuId(null);
+      setIsBookingSelectMode(true);
+      setSelectedBookingIds((prev) => (prev.includes(bookingId) ? prev : [...prev, bookingId]));
+    }, 400);
+  };
+
+  const handleBookingCardPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!longPressStartRef.current) return;
+    const dx = Math.abs(e.clientX - longPressStartRef.current.x);
+    const dy = Math.abs(e.clientY - longPressStartRef.current.y);
+    if (dx > 10 || dy > 10) {
+      cancelLongPressTimer();
+    }
+  };
+
+  const handleBookingCardClick = (bookingId: string) => {
+    if (suppressNextCardClickRef.current) {
+      suppressNextCardClickRef.current = false;
+      return;
+    }
+    if (isBookingSelectMode) {
+      toggleBookingSelection(bookingId);
+    }
+  };
+
+  const handleConfirmSingleDeleteBooking = async () => {
+    if (!confirmDeleteBooking) return;
+    const targetId = confirmDeleteBooking.id;
+    setBusyBookingId(targetId);
+    setBookingActionError('');
+    try {
+      await deleteRideBooking(targetId);
+      setRideBookings((prev) => prev.filter((b) => b.id !== targetId));
+      setSelectedBookingIds((prev) => prev.filter((id) => id !== targetId));
+      setConfirmDeleteBooking(null);
+      showBookingToast('Ride booking deleted');
+    } catch (err) {
+      setBookingActionError(
+        err instanceof Error ? err.message : 'Unable to delete ride booking. Please try again.',
+      );
+      setConfirmDeleteBooking(null);
+    } finally {
+      setBusyBookingId(null);
+    }
+  };
+
+  const handleBulkDeleteSelectedBookings = async () => {
+    if (selectedBookingIds.length === 0 || isBulkDeletingBookings) return;
+    const idsToDelete = [...selectedBookingIds];
+    setIsBulkDeletingBookings(true);
+    setBookingActionError('');
+    try {
+      await deleteRideBookingsBulk(idsToDelete);
+      const deletedSet = new Set(idsToDelete);
+      setRideBookings((prev) => prev.filter((b) => !deletedSet.has(b.id)));
+      exitBookingSelectMode();
+      showBookingToast('Selected history deleted');
+    } catch (err) {
+      setBookingActionError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to delete selected bookings. Please try again.',
+      );
+    } finally {
+      setIsBulkDeletingBookings(false);
+    }
+  };
+
+  const handleExpireBookingFromAdmin = async (bookingId: string) => {
+    setBusyBookingId(bookingId);
+    try {
+      const updated = await expireRideBooking(bookingId);
+      if (updated) {
+        setRideBookings((prev) => prev.map((b) => (b.id === bookingId ? updated : b)));
+      }
+    } finally {
+      setBusyBookingId(null);
+    }
+  };
 
   const handleToggleComplaintStatus = async (complaint: UserComplaint) => {
     setBusyComplaintId(complaint.id);
@@ -631,20 +973,65 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[40px] px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-            Close
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onLogout}
+              className="min-h-[40px] px-3 rounded-xl bg-red-50 hover:bg-red-100 dark:bg-red-500/15 dark:hover:bg-red-500/25 border border-red-200 dark:border-red-500/35 text-red-700 dark:text-red-300 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Logout</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[40px] px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+              <span className="hidden sm:inline">Close</span>
+            </button>
+          </div>
         </div>
       </header>
 
       {/* Scrollable Main Content */}
       <div className="flex-1 overflow-y-auto px-4 py-5">
         <div className="max-w-5xl mx-auto space-y-5 pb-12">
+          {/* Live Incoming Activity Alert Banner */}
+          {liveAlert && (
+            <div
+              role="status"
+              className="rounded-2xl bg-[#0F172A] dark:bg-[#FACC15] text-white dark:text-[#090D16] px-4 py-3 flex items-center justify-between gap-3 shadow-md"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-xl bg-[#FACC15] dark:bg-[#090D16] text-[#090D16] dark:text-[#FACC15] flex items-center justify-center shrink-0">
+                  <BellRing className="w-4 h-4" />
+                </span>
+                <p className="text-xs sm:text-sm font-extrabold truncate">{liveAlert.message}</p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(liveAlert.targetTab);
+                    setLiveAlert(null);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-[#FACC15] dark:bg-[#090D16] text-[#090D16] dark:text-[#FACC15] text-xs font-extrabold cursor-pointer"
+                >
+                  View
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLiveAlert(null)}
+                  aria-label="Dismiss notification"
+                  className="w-7 h-7 rounded-lg bg-white/10 dark:bg-black/10 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
           {/* Quick Stats Bar */}
           <div className="grid grid-cols-3 gap-3">
             <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-4 shadow-xs dark:shadow-none">
@@ -711,8 +1098,8 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
             </div>
           )}
 
-          {/* Admin Navigation Tabs */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+          {/* Admin Navigation Tabs (6 Symmetrical Live Tabs) */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
             <button
               type="button"
               onClick={() => setActiveTab('live')}
@@ -737,7 +1124,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
               }`}
             >
-              <span className="truncate">Pending Approvals</span>
+              <span className="truncate">Pending</span>
               <span
                 className={`px-1.5 py-0.5 rounded-md text-[11px] tabular-nums shrink-0 ${
                   activeTab === 'pending'
@@ -757,7 +1144,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 setActiveTab('complaints');
                 void loadComplaints();
               }}
-              className={`col-span-2 sm:col-span-1 min-h-[46px] px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+              className={`min-h-[46px] px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                 activeTab === 'complaints'
                   ? 'bg-[#FACC15] text-[#090D16] shadow-xs'
                   : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
@@ -775,6 +1162,33 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 }`}
               >
                 {pendingComplaintsCount}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('bookings');
+                void loadRideBookings();
+              }}
+              className={`min-h-[46px] px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                activeTab === 'bookings'
+                  ? 'bg-[#FACC15] text-[#090D16] shadow-xs'
+                  : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+              }`}
+            >
+              <Navigation className="w-4 h-4 shrink-0" />
+              <span className="truncate">Live Rides</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-md text-[11px] tabular-nums shrink-0 ${
+                  activeTab === 'bookings'
+                    ? 'bg-[#090D16] text-[#FACC15]'
+                    : activeBookingsCount > 0
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                {activeBookingsCount}
               </span>
             </button>
 
@@ -1878,6 +2292,309 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
               )}
             </div>
           )}
+
+          {/* TAB: REAL-TIME ACTIVE & NEW RIDE BOOKINGS */}
+          {activeTab === 'bookings' && (
+            <div className={`space-y-4 ${isBookingSelectMode && selectedBookingIds.length > 0 ? 'pb-24' : ''}`}>
+              {/* Sticky Top Multi-Select Header Bar (WhatsApp-style) */}
+              {isBookingSelectMode ? (
+                <div className="sticky top-0 z-30 rounded-2xl bg-[#0F172A] dark:bg-[#FACC15] text-white dark:text-[#090D16] px-4 py-3 flex items-center justify-between gap-3 shadow-lg border border-slate-700 dark:border-yellow-400">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <button
+                      type="button"
+                      onClick={handleToggleSelectAllBookings}
+                      className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 dark:bg-black/10 dark:hover:bg-black/15 text-xs sm:text-sm font-extrabold transition-colors cursor-pointer shrink-0"
+                    >
+                      <span
+                        className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-colors ${
+                          allBookingsSelected
+                            ? 'bg-[#FACC15] dark:bg-[#090D16] border-[#FACC15] dark:border-[#090D16] text-[#090D16] dark:text-[#FACC15]'
+                            : 'border-white/70 dark:border-[#090D16]/70'
+                        }`}
+                      >
+                        {allBookingsSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                      </span>
+                      <span>Select All</span>
+                    </button>
+
+                    <span className="text-xs sm:text-sm font-extrabold tabular-nums truncate">
+                      {selectedBookingIds.length} Selected
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={exitBookingSelectMode}
+                    aria-label="Cancel selection mode"
+                    className="min-h-[36px] px-3 rounded-xl bg-white/15 hover:bg-white/25 dark:bg-black/10 dark:hover:bg-black/20 text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                    <span>Cancel</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs dark:shadow-none">
+                  <div>
+                    <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                      <Navigation className="w-4.5 h-4.5 text-emerald-600 dark:text-emerald-400" />
+                      <span>Live Ride Bookings</span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-[10px] font-extrabold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        Live
+                      </span>
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      {activeBookingsCount} Active / Waiting OTP · {rideBookings.length} Recent Total
+                      {rideBookings.length > 0 && ' · Long-press a card to multi-select'}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isLoadingBookings}
+                    onClick={() => void loadRideBookings()}
+                    className="min-h-[36px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${isLoadingBookings ? 'animate-spin' : ''}`}
+                    />
+                    <span>Refresh</span>
+                  </button>
+                </div>
+              )}
+
+              {bookingActionError && (
+                <div
+                  role="alert"
+                  className="rounded-2xl bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/35 px-4 py-3 text-xs sm:text-sm text-red-700 dark:text-red-200 flex items-start justify-between gap-2.5"
+                >
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{bookingActionError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setBookingActionError('')}
+                    className="shrink-0 text-red-500 hover:text-red-700 dark:text-red-300 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+
+              {isLoadingBookings && rideBookings.length === 0 ? (
+                <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-8 text-center text-sm text-slate-500 dark:text-slate-400 flex items-center justify-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Loading ride bookings...</span>
+                </div>
+              ) : rideBookings.length === 0 ? (
+                <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-8 text-center space-y-2 shadow-xs dark:shadow-none">
+                  <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    No Ride Bookings Yet
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    New customer OTP bookings and active rides appear here automatically in real time.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {rideBookings.map((booking) => {
+                    const isPending = booking.status === 'pending';
+                    const isAccepted = booking.status === 'accepted';
+                    const isBusy = busyBookingId === booking.id;
+                    const isSelected = selectedBookingIds.includes(booking.id);
+                    const isMenuOpen = openBookingMenuId === booking.id;
+                    const hasPickup = hasValidCoordinates(booking.customer_lat, booking.customer_lng);
+
+                    return (
+                      <div
+                        key={booking.id}
+                        onPointerDown={(e) => handleBookingCardPointerDown(e, booking.id)}
+                        onPointerMove={handleBookingCardPointerMove}
+                        onPointerUp={cancelLongPressTimer}
+                        onPointerCancel={cancelLongPressTimer}
+                        onPointerLeave={cancelLongPressTimer}
+                        onContextMenu={(e) => {
+                          if (isBookingSelectMode || longPressTimerRef.current !== null) {
+                            e.preventDefault();
+                          }
+                        }}
+                        onClick={() => handleBookingCardClick(booking.id)}
+                        className={`relative rounded-2xl border p-4 space-y-3 shadow-xs dark:shadow-none select-none transition-all ${
+                          isBookingSelectMode ? 'cursor-pointer' : ''
+                        } ${
+                          isSelected
+                            ? 'bg-amber-50/90 dark:bg-[#FACC15]/10 border-amber-500 dark:border-[#FACC15] ring-2 ring-amber-400/50 dark:ring-[#FACC15]/40'
+                            : isAccepted
+                              ? 'bg-white dark:bg-[#111827] border-emerald-300 dark:border-emerald-500/40'
+                              : isPending
+                                ? 'bg-white dark:bg-[#111827] border-amber-300 dark:border-[#FACC15]/40'
+                                : 'bg-white dark:bg-[#111827] border-slate-200 dark:border-slate-800'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2.5">
+                          <div className="flex items-start gap-3 min-w-0">
+                            {/* Multi-Select Checkbox Indicator */}
+                            {isBookingSelectMode && (
+                              <div
+                                aria-checked={isSelected}
+                                role="checkbox"
+                                className={`mt-0.5 w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${
+                                  isSelected
+                                    ? 'bg-[#16A34A] border-[#16A34A] text-white scale-105 shadow-xs'
+                                    : 'bg-white dark:bg-[#090D16] border-slate-300 dark:border-slate-600'
+                                }`}
+                              >
+                                {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                              </div>
+                            )}
+
+                            <div className="space-y-1 min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="px-2.5 py-1 rounded-lg bg-[#0F172A] dark:bg-[#FACC15] text-[#FACC15] dark:text-[#090D16] font-plate font-extrabold text-xs tracking-wider">
+                                  OTP #{booking.ride_pin}
+                                </span>
+                                <span
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-extrabold ${
+                                    isAccepted
+                                      ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30'
+                                      : isPending
+                                        ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-[#FACC15] border border-amber-200 dark:border-[#FACC15]/30'
+                                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
+                                  }`}
+                                >
+                                  {isAccepted
+                                    ? 'Active Ride'
+                                    : isPending
+                                      ? 'Waiting OTP'
+                                      : 'Completed / Expired'}
+                                </span>
+                              </div>
+
+                              <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                                <Calendar className="w-3.5 h-3.5 shrink-0" />
+                                <span>{formatComplaintDateTime(booking.created_at)}</span>
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* Top-Right Controls: Pickup Map, Close Ride, and 3-Dot Delete Menu */}
+                          {!isBookingSelectMode && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {hasPickup && (
+                                <a
+                                  href={buildGoogleMapsNavigationUrl(
+                                    booking.customer_lat,
+                                    booking.customer_lng,
+                                  )}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="min-h-[36px] px-3 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/15 dark:hover:bg-blue-500/25 border border-blue-200 dark:border-blue-500/30 text-blue-700 dark:text-blue-300 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+                                >
+                                  <MapPin className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Pickup Map</span>
+                                </a>
+                              )}
+
+                              {(isPending || isAccepted) && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void handleExpireBookingFromAdmin(booking.id);
+                                  }}
+                                  className="min-h-[36px] px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 text-xs font-bold cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                >
+                                  {isBusy ? 'Closing...' : 'Close Ride'}
+                                </button>
+                              )}
+
+                              {/* Vertical 3-Dot Menu (⋮) */}
+                              <div className="relative">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  aria-label={`More options for OTP #${booking.ride_pin}`}
+                                  aria-haspopup="menu"
+                                  aria-expanded={isMenuOpen}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setOpenBookingMenuId((prev) =>
+                                      prev === booking.id ? null : booking.id,
+                                    );
+                                  }}
+                                  className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-60"
+                                >
+                                  <MoreVertical className="w-4 h-4" />
+                                </button>
+
+                                {isMenuOpen && (
+                                  <div
+                                    role="menu"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="absolute right-0 top-full mt-1.5 z-30 min-w-[155px] rounded-xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 shadow-xl py-1.5 overflow-hidden"
+                                  >
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        setOpenBookingMenuId(null);
+                                        setConfirmDeleteBooking(booking);
+                                      }}
+                                      className="w-full px-3.5 py-2.5 text-left text-xs font-extrabold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/15 flex items-center gap-2 transition-colors cursor-pointer"
+                                    >
+                                      <Trash2 className="w-4 h-4 shrink-0" />
+                                      <span>Delete</span>
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        {booking.driver_name && (
+                          <div className="rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200/80 dark:border-slate-800 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div className="space-y-0.5">
+                              <p className="font-extrabold text-slate-900 dark:text-white">
+                                Driver: {booking.driver_name}
+                                {booking.driver_vehicle_number
+                                  ? ` · ${booking.driver_vehicle_number}`
+                                  : ''}
+                              </p>
+                              {booking.driver_stand && (
+                                <p className="text-slate-500 dark:text-slate-400">
+                                  Stand: {booking.driver_stand}
+                                </p>
+                              )}
+                            </div>
+                            {booking.driver_phone && (
+                              <a
+                                href={buildCallUrl(sanitizeMobileNumber(booking.driver_phone))}
+                                onClick={(e) => {
+                                  if (isBookingSelectMode) {
+                                    e.preventDefault();
+                                  } else {
+                                    e.stopPropagation();
+                                  }
+                                }}
+                                className="font-plate font-bold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1"
+                              >
+                                <PhoneCall className="w-3.5 h-3.5" />
+                                <span>+91 {sanitizeMobileNumber(booking.driver_phone)}</span>
+                              </a>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -2187,6 +2904,110 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
               className="w-full max-h-[75vh] object-contain rounded-2xl bg-black"
             />
           </div>
+        </div>
+      )}
+
+      {/* Floating Bottom Big Red Bulk Delete Button (Multi-Select Mode) */}
+      {activeTab === 'bookings' && isBookingSelectMode && selectedBookingIds.length > 0 && (
+        <div className="fixed bottom-4 left-4 right-4 z-[65] pointer-events-none">
+          <div className="max-w-5xl mx-auto pointer-events-auto">
+            <button
+              type="button"
+              disabled={isBulkDeletingBookings}
+              onClick={() => void handleBulkDeleteSelectedBookings()}
+              className="w-full h-13 rounded-2xl bg-red-600 hover:bg-red-500 disabled:opacity-70 active:scale-[0.99] text-white font-extrabold text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-2xl shadow-red-950/40 border border-red-500/80 transition-all cursor-pointer"
+            >
+              {isBulkDeletingBookings ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  <span>Deleting Selected ({selectedBookingIds.length})...</span>
+                </>
+              ) : (
+                <>
+                  <Trash2 className="w-5 h-5 stroke-[2.4]" />
+                  <span>Delete Selected ({selectedBookingIds.length})</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Quick In-App Single Booking Delete Confirmation Modal */}
+      {confirmDeleteBooking && (
+        <div
+          className="fixed inset-0 z-[75] flex items-center justify-center bg-black/60 dark:bg-black/80 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm delete ride booking"
+          onClick={() => setConfirmDeleteBooking(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-red-100 dark:bg-red-500/15 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                  Delete Ride Booking?
+                </h3>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Permanently delete{' '}
+                  <strong className="text-slate-900 dark:text-white">
+                    OTP #{confirmDeleteBooking.ride_pin}
+                  </strong>
+                  {confirmDeleteBooking.driver_name
+                    ? ` (Driver: ${confirmDeleteBooking.driver_name})`
+                    : ''}
+                  ? This cannot be undone.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={busyBookingId === confirmDeleteBooking.id}
+                onClick={() => setConfirmDeleteBooking(null)}
+                className="h-11 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busyBookingId === confirmDeleteBooking.id}
+                onClick={() => void handleConfirmSingleDeleteBooking()}
+                className="h-11 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-60 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                {busyBookingId === confirmDeleteBooking.id ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-4 h-4" />
+                    <span>Delete</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Brief Deletion Toast */}
+      {bookingToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[85] px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-[#090D16] shadow-xl border border-slate-700 dark:border-slate-200 flex items-center gap-2 text-xs sm:text-sm font-bold whitespace-nowrap"
+        >
+          <CheckCircle2 className="w-4 h-4 text-[#16A34A] dark:text-emerald-600 shrink-0" />
+          <span>{bookingToast}</span>
         </div>
       )}
     </div>
