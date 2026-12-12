@@ -1,7 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  AlertCircle,
+  Calendar,
   Check,
   CheckCircle2,
+  Clock,
   Copy,
   Crosshair,
   Database,
@@ -9,25 +12,40 @@ import {
   Eye,
   KeyRound,
   Loader2,
+  Mail,
+  MapPin,
+  MessageSquareWarning,
+  PhoneCall,
   Plus,
+  RefreshCw,
   Shield,
   ShieldCheck,
   Trash2,
   Upload,
   UserPlus,
+  Video,
   X,
 } from 'lucide-react';
 import { useBackHandler } from '../hooks/useBackHandler';
 import { isSupabaseConfigured, SUPABASE_SETUP_SQL } from '../lib/supabase';
 import {
+  approveDriverApplication,
+  buildApplicantWhatsAppVerifyUrl,
+  buildDriverWelcomeKitWhatsAppUrl,
   createVerificationAgent,
   deleteVerificationAgent,
   fetchAllDriverApplications,
   fetchAllVerificationAgents,
+  fetchPendingDriverApplications,
+  getApplicationFullName,
+  getDefaultPinForMobile,
+  getPermanentDriverIdFromPhone,
+  rejectDriverApplication,
   sanitizeAgentSecret,
   toggleVerificationAgentActive,
 } from '../services/driverApplicationService';
 import {
+  buildCallUrl,
   createDriver,
   deleteDriver,
   formatVehicleNumber,
@@ -36,6 +54,15 @@ import {
   updateDriver,
   uploadVehiclePhoto,
 } from '../services/driverService';
+import {
+  buildComplaintWhatsAppUrl,
+  deleteUserComplaint,
+  fetchUserComplaints,
+  formatComplaintDateTime,
+  subscribeToUserComplaints,
+  updateUserComplaintStatus,
+  type UserComplaint,
+} from '../services/complaintService';
 import type {
   Driver,
   DriverApplication,
@@ -44,6 +71,7 @@ import type {
 } from '../types/driver';
 import { hasValidCoordinates, parseCoordinate } from '../utils/location';
 import { AdminDriverDetailsModal } from './AdminDriverDetailsModal';
+import { WhatsAppIcon } from './AutoLogo';
 import { VehicleImage } from './VehicleImage';
 
 interface AdminDashboardModalProps {
@@ -53,7 +81,7 @@ interface AdminDashboardModalProps {
   onDriversChange: (updater: (prev: Driver[]) => Driver[]) => void;
 }
 
-type AdminTab = 'live' | 'pending' | 'add' | 'add-agent';
+type AdminTab = 'live' | 'pending' | 'complaints' | 'add' | 'add-agent';
 
 export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   isOpen,
@@ -100,6 +128,23 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [approverByPhone, setApproverByPhone] = useState<Record<string, string>>({});
   const [applicationsByPhone, setApplicationsByPhone] = useState<Record<string, DriverApplication>>({});
 
+  // Live Pending Applications from Supabase `driver_applications` (`status = 'pending'`)
+  const [pendingApplications, setPendingApplications] = useState<DriverApplication[]>([]);
+  const [isLoadingPending, setIsLoadingPending] = useState(false);
+  const [pendingError, setPendingError] = useState('');
+  const [pendingPinDrafts, setPendingPinDrafts] = useState<Record<string, string>>({});
+  const [approvedWelcomeKit, setApprovedWelcomeKit] = useState<{
+    driverName: string;
+    mobileNumber: string;
+    permanentId: string;
+    assignedPin: string;
+    whatsappUrl: string;
+  } | null>(null);
+  const [zoomedPendingPhoto, setZoomedPendingPhoto] = useState<{
+    url: string;
+    title: string;
+  } | null>(null);
+
   // Verification Agents state (Owner "+ Add Agent" Tab)
   const [agents, setAgents] = useState<VerificationAgent[]>([]);
   const [isLoadingAgents, setIsLoadingAgents] = useState(false);
@@ -111,6 +156,40 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [agentSuccess, setAgentSuccess] = useState('');
   const [busyAgentId, setBusyAgentId] = useState<string | null>(null);
 
+  // Real-time User Complaints state
+  const [complaints, setComplaints] = useState<UserComplaint[]>([]);
+  const [isLoadingComplaints, setIsLoadingComplaints] = useState(false);
+  const [complaintFilter, setComplaintFilter] = useState<'all' | 'Pending' | 'Resolved'>('all');
+  const [busyComplaintId, setBusyComplaintId] = useState<string | null>(null);
+  const [confirmDeleteComplaintId, setConfirmDeleteComplaintId] = useState<string | null>(null);
+
+  const loadComplaints = useCallback(async () => {
+    setIsLoadingComplaints(true);
+    try {
+      const list = await fetchUserComplaints();
+      setComplaints(list);
+    } finally {
+      setIsLoadingComplaints(false);
+    }
+  }, []);
+
+  const loadPendingApplications = useCallback(async () => {
+    setIsLoadingPending(true);
+    setPendingError('');
+    try {
+      const pendingRows = await fetchPendingDriverApplications();
+      setPendingApplications(pendingRows);
+    } catch (err) {
+      setPendingError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Failed to load pending applications from Supabase.',
+      );
+    } finally {
+      setIsLoadingPending(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
@@ -118,16 +197,18 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
 
     const loadAdminExtras = async () => {
       try {
-        const [apps, loadedAgents] = await Promise.all([
+        const [apps, pendingRows, loadedAgents, loadedComplaints] = await Promise.all([
           fetchAllDriverApplications(),
+          fetchPendingDriverApplications(),
           fetchAllVerificationAgents(),
+          fetchUserComplaints(),
         ]);
         if (cancelled) return;
 
         const map: Record<string, string> = {};
         const appMap: Record<string, DriverApplication> = {};
         for (const app of apps) {
-          const clean = sanitizeMobileNumber(app.mobile_number);
+          const clean = sanitizeMobileNumber(app.phone || app.mobile_number);
           if (clean && !appMap[clean]) {
             appMap[clean] = app;
           }
@@ -139,9 +220,18 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
         }
         setApproverByPhone(map);
         setApplicationsByPhone(appMap);
+        setPendingApplications(pendingRows);
+        setPendingError('');
         setAgents(loadedAgents);
-      } catch {
-        // Ignore network issues
+        setComplaints(loadedComplaints);
+      } catch (err) {
+        if (!cancelled) {
+          setPendingError(
+            err instanceof Error && err.message
+              ? err.message
+              : 'Failed to load pending applications from Supabase.',
+          );
+        }
       } finally {
         if (!cancelled) {
           setIsLoadingAgents(false);
@@ -150,8 +240,15 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     };
 
     void loadAdminExtras();
+    const unsubscribeComplaints = subscribeToUserComplaints((updatedComplaints) => {
+      if (!cancelled) {
+        setComplaints(updatedComplaints);
+      }
+    });
+
     return () => {
       cancelled = true;
+      unsubscribeComplaints();
     };
   }, [isOpen]);
 
@@ -161,12 +258,45 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   useBackHandler('admin-driver-details', isOpen && detailsDriver !== null, () =>
     setDetailsDriver(null),
   );
+  useBackHandler('admin-pending-lightbox', isOpen && zoomedPendingPhoto !== null, () =>
+    setZoomedPendingPhoto(null),
+  );
 
   if (!isOpen) return null;
 
   const approvedDrivers = drivers.filter((d) => d.is_approved);
-  const pendingDrivers = drivers.filter((d) => !d.is_approved);
   const availableCount = approvedDrivers.filter((d) => d.is_available).length;
+  const pendingComplaintsCount = complaints.filter((c) => c.status === 'Pending').length;
+  const visibleComplaints =
+    complaintFilter === 'all'
+      ? complaints
+      : complaints.filter((c) => c.status === complaintFilter);
+
+  const handleToggleComplaintStatus = async (complaint: UserComplaint) => {
+    setBusyComplaintId(complaint.id);
+    try {
+      const nextStatus = complaint.status === 'Resolved' ? 'Pending' : 'Resolved';
+      const updated = await updateUserComplaintStatus(complaint.id, nextStatus);
+      if (updated) {
+        setComplaints((prev) => prev.map((c) => (c.id === complaint.id ? updated : c)));
+      }
+    } finally {
+      setBusyComplaintId(null);
+    }
+  };
+
+  const handleDeleteComplaint = async (id: string) => {
+    setBusyComplaintId(id);
+    try {
+      const ok = await deleteUserComplaint(id);
+      if (ok) {
+        setComplaints((prev) => prev.filter((c) => c.id !== id));
+      }
+      setConfirmDeleteComplaintId(null);
+    } finally {
+      setBusyComplaintId(null);
+    }
+  };
 
   const handleToggleAvailability = async (driver: Driver) => {
     setBusyId(driver.id);
@@ -178,17 +308,65 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     setBusyId(null);
   };
 
-  const handleApprove = async (driver: Driver) => {
-    setBusyId(driver.id);
-    const updated = await updateDriver(driver.id, {
-      is_approved: true,
-      approved_by: driver.approved_by || 'Owner Admin',
-      mobile_number: driver.mobile_number,
-    });
-    if (updated) {
-      onDriversChange((prev) => prev.map((d) => (d.id === driver.id ? updated : d)));
+  const handleApproveApplication = async (app: DriverApplication) => {
+    setBusyId(app.id);
+    setPendingError('');
+    try {
+      const customPin = pendingPinDrafts[app.id];
+      const { driver, assignedPin } = await approveDriverApplication(
+        app,
+        'Owner Admin',
+        customPin,
+      );
+      onDriversChange((prev) =>
+        prev.some((d) => d.id === driver.id)
+          ? prev.map((d) => (d.id === driver.id ? driver : d))
+          : [driver, ...prev],
+      );
+      setPendingApplications((prev) => prev.filter((item) => item.id !== app.id));
+      const cleanPhone = sanitizeMobileNumber(app.phone || app.mobile_number);
+      const fullName = getApplicationFullName(app);
+      setApproverByPhone((prev) => ({ ...prev, [cleanPhone]: 'Owner Admin' }));
+      setApprovedWelcomeKit({
+        driverName: fullName,
+        mobileNumber: cleanPhone,
+        permanentId: getPermanentDriverIdFromPhone(cleanPhone),
+        assignedPin,
+        whatsappUrl: buildDriverWelcomeKitWhatsAppUrl({
+          driverName: fullName,
+          mobileNumber: cleanPhone,
+          vehicleNumber: app.vehicle_number,
+          standArea: app.stand_name || app.stand_area,
+          assignedPin,
+          approvedBy: 'Owner Admin',
+        }),
+      });
+    } catch (err) {
+      setPendingError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Failed to approve application. Please try again.',
+      );
+    } finally {
+      setBusyId(null);
     }
-    setBusyId(null);
+  };
+
+  const handleRejectApplication = async (app: DriverApplication) => {
+    setBusyId(app.id);
+    setPendingError('');
+    try {
+      await rejectDriverApplication(app, 'Owner Admin');
+      setPendingApplications((prev) => prev.filter((item) => item.id !== app.id));
+    } catch (err) {
+      setPendingError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Failed to reject application. Please try again.',
+      );
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -486,7 +664,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 Pending Requests
               </p>
               <p className="mt-1 text-2xl sm:text-3xl font-extrabold text-amber-600 dark:text-[#FACC15] tabular-nums">
-                {pendingDrivers.length}
+                {pendingApplications.length}
               </p>
             </div>
           </div>
@@ -533,8 +711,8 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
             </div>
           )}
 
-          {/* Admin Navigation Tabs (Clean 2x2 Grid on Mobile, 4 Columns on Desktop) */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {/* Admin Navigation Tabs */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
             <button
               type="button"
               onClick={() => setActiveTab('live')}
@@ -549,7 +727,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
 
             <button
               type="button"
-              onClick={() => setActiveTab('pending')}
+              onClick={() => {
+                setActiveTab('pending');
+                void loadPendingApplications();
+              }}
               className={`min-h-[46px] px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                 activeTab === 'pending'
                   ? 'bg-[#FACC15] text-[#090D16] shadow-xs'
@@ -561,12 +742,39 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 className={`px-1.5 py-0.5 rounded-md text-[11px] tabular-nums shrink-0 ${
                   activeTab === 'pending'
                     ? 'bg-[#090D16] text-[#FACC15]'
-                    : pendingDrivers.length > 0
+                    : pendingApplications.length > 0
                       ? 'bg-[#FACC15] text-[#090D16]'
                       : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
                 }`}
               >
-                {pendingDrivers.length}
+                {pendingApplications.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('complaints');
+                void loadComplaints();
+              }}
+              className={`col-span-2 sm:col-span-1 min-h-[46px] px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                activeTab === 'complaints'
+                  ? 'bg-[#FACC15] text-[#090D16] shadow-xs'
+                  : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+              }`}
+            >
+              <MessageSquareWarning className="w-4 h-4 shrink-0" />
+              <span className="truncate">Complaints</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-md text-[11px] tabular-nums shrink-0 ${
+                  activeTab === 'complaints'
+                    ? 'bg-[#090D16] text-[#FACC15]'
+                    : pendingComplaintsCount > 0
+                      ? 'bg-red-600 text-white'
+                      : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                {pendingComplaintsCount}
               </span>
             </button>
 
@@ -735,10 +943,80 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
             </div>
           )}
 
-          {/* TAB 2: PENDING APPROVALS */}
+          {/* TAB 2: PENDING APPROVALS (LIVE SUPABASE `driver_applications` WHERE status = 'pending') */}
           {activeTab === 'pending' && (
-            <div className="space-y-3">
-              {pendingDrivers.length === 0 ? (
+            <div className="space-y-3.5">
+              {/* Top Bar with Live Count & Refresh Button */}
+              <div className="flex items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 px-4 py-3 shadow-xs dark:shadow-none">
+                <div className="min-w-0">
+                  <p className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                    Pending Applications ({pendingApplications.length})
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    Live requests from Supabase · newest first
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={isLoadingPending}
+                  onClick={() => void loadPendingApplications()}
+                  className="min-h-[38px] px-3.5 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/15 dark:hover:bg-blue-500/25 border border-blue-200 dark:border-blue-500/35 text-blue-700 dark:text-blue-300 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isLoadingPending ? 'animate-spin' : ''}`} />
+                  <span>Refresh</span>
+                </button>
+              </div>
+
+              {approvedWelcomeKit && (
+                <div className="rounded-2xl bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-[#064E3B] border border-emerald-400/40 p-4 text-white shadow-lg space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-extrabold truncate">
+                          {approvedWelcomeKit.driverName} Approved &amp; Live!
+                        </p>
+                        <p className="text-xs text-emerald-200">
+                          ID: <span className="font-plate font-bold">{approvedWelcomeKit.permanentId}</span> · PIN:{' '}
+                          <span className="font-plate font-bold">{approvedWelcomeKit.assignedPin}</span>
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setApprovedWelcomeKit(null)}
+                      className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <a
+                    href={approvedWelcomeKit.whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full h-11 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <WhatsAppIcon className="w-4 h-4 shrink-0" />
+                    <span>Send ID &amp; PIN on WhatsApp</span>
+                  </a>
+                </div>
+              )}
+
+              {pendingError && (
+                <div className="rounded-xl bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/35 px-4 py-3 text-xs sm:text-sm text-red-700 dark:text-red-200 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{pendingError}</span>
+                </div>
+              )}
+
+              {isLoadingPending && pendingApplications.length === 0 ? (
+                <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-8 text-center">
+                  <Loader2 className="w-7 h-7 animate-spin text-amber-600 dark:text-[#FACC15] mx-auto" />
+                  <p className="mt-3 text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300">
+                    Loading pending applications...
+                  </p>
+                </div>
+              ) : pendingApplications.length === 0 ? (
                 <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-8 text-center">
                   <CheckCircle2 className="w-10 h-10 text-emerald-600 dark:text-emerald-400 mx-auto" />
                   <p className="mt-3 text-sm font-semibold text-slate-900 dark:text-white">
@@ -749,65 +1027,179 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   </p>
                 </div>
               ) : (
-                pendingDrivers.map((driver) => {
-                  const isBusy = busyId === driver.id;
+                pendingApplications.map((app) => {
+                  const isBusy = busyId === app.id;
+                  const fullName = getApplicationFullName(app);
+                  const cleanPhone = sanitizeMobileNumber(app.phone || app.mobile_number);
+                  const standName = app.stand_name || app.stand_area;
+                  const selfPhoto = app.self_photo || app.self_photo_url;
+                  const vehiclePhoto = app.vehicle_photo || app.vehicle_photo_url;
+                  const draftPin =
+                    pendingPinDrafts[app.id] !== undefined
+                      ? pendingPinDrafts[app.id]
+                      : getDefaultPinForMobile(cleanPhone);
+
                   return (
                     <div
-                      key={driver.id}
-                      className="rounded-2xl bg-white dark:bg-[#111827] border border-amber-300 dark:border-[#FACC15]/30 shadow-xs dark:shadow-none p-4 flex flex-col sm:flex-row gap-4"
+                      key={app.id}
+                      className="rounded-2xl bg-white dark:bg-[#111827] border border-amber-300 dark:border-[#FACC15]/30 shadow-xs dark:shadow-none p-4 space-y-4"
                     >
-                      <div className="w-full sm:w-40 aspect-[4/3] rounded-xl overflow-hidden bg-slate-100 dark:bg-[#090D16] shrink-0 border border-slate-200 dark:border-slate-800">
-                        <VehicleImage
-                          src={driver.photo_url}
-                          alt={driver.driver_name}
-                          vehicleType={driver.vehicle_type}
-                        />
-                      </div>
-
-                      <div className="flex-1 min-w-0 flex flex-col justify-between">
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                              {driver.driver_name}
-                            </h3>
-                            <span className="font-plate text-xs font-bold px-2 py-0.5 rounded bg-[#FACC15] text-[#090D16]">
-                              {driver.vehicle_number}
-                            </span>
-                            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                              · {driver.vehicle_type}
-                            </span>
-                          </div>
-                          <p className="mt-1.5 text-sm text-slate-700 dark:text-slate-200">
-                            {driver.stand_area}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                            Mobile:{' '}
-                            <span className="font-plate text-slate-800 dark:text-slate-200">
-                              +91 {driver.mobile_number}
-                            </span>{' '}
-                            · {driver.seating_info}
-                          </p>
+                      {/* Side-by-side Self Photo + Vehicle Photo */}
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Self Photo
+                          </span>
+                          <button
+                            type="button"
+                            disabled={!selfPhoto}
+                            onClick={() =>
+                              selfPhoto &&
+                              setZoomedPendingPhoto({
+                                url: selfPhoto,
+                                title: `${fullName} — Self Photo`,
+                              })
+                            }
+                            className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-slate-100 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 cursor-pointer"
+                          >
+                            {selfPhoto ? (
+                              <img
+                                src={selfPhoto}
+                                alt={`${fullName} Selfie`}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center text-xs text-slate-400">
+                                No Self Photo
+                              </div>
+                            )}
+                          </button>
                         </div>
 
-                        <div className="mt-4 grid grid-cols-2 gap-2.5">
+                        <div className="space-y-1">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Vehicle Photo
+                          </span>
+                          <button
+                            type="button"
+                            disabled={!vehiclePhoto}
+                            onClick={() =>
+                              vehiclePhoto &&
+                              setZoomedPendingPhoto({
+                                url: vehiclePhoto,
+                                title: `${fullName} — ${app.vehicle_number}`,
+                              })
+                            }
+                            className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-slate-100 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 cursor-pointer"
+                          >
+                            <VehicleImage
+                              src={vehiclePhoto}
+                              alt={fullName}
+                              vehicleType={app.vehicle_type}
+                            />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Applicant Details */}
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                            {fullName}
+                          </h3>
+                          <span className="font-plate text-xs font-bold px-2 py-0.5 rounded bg-[#FACC15] text-[#090D16]">
+                            {app.vehicle_number}
+                          </span>
+                          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                            · {app.vehicle_type}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                          <div className="flex items-center gap-1.5">
+                            <PhoneCall className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                            <span className="font-plate font-bold">+91 {cleanPhone}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span>DOB: {app.dob || 'Not Provided'}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span className="truncate">{app.email || 'No Email'}</span>
+                          </div>
+                          <div className="flex items-start gap-1.5">
+                            <MapPin className="w-3.5 h-3.5 text-amber-600 dark:text-[#FACC15] shrink-0 mt-0.5" />
+                            <span className="font-semibold">{standName}</span>
+                          </div>
+                        </div>
+
+                        {/* Quick Call & WhatsApp Verify */}
+                        <div className="grid grid-cols-2 gap-2 pt-1">
+                          <a
+                            href={buildCallUrl(cleanPhone)}
+                            className="h-10 rounded-xl bg-white hover:bg-blue-50 dark:bg-[#090D16] dark:hover:bg-blue-950/40 border border-blue-600 dark:border-blue-500 text-blue-600 dark:text-blue-400 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                          >
+                            <PhoneCall className="w-3.5 h-3.5 shrink-0" />
+                            <span>Call</span>
+                          </a>
+                          <a
+                            href={buildApplicantWhatsAppVerifyUrl(app)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="h-10 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                          >
+                            <Video className="w-3.5 h-3.5 shrink-0" />
+                            <span>WhatsApp Verify</span>
+                          </a>
+                        </div>
+                      </div>
+
+                      {/* 4-Digit PIN + Approve & Live / Reject */}
+                      <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-xs font-bold text-slate-600 dark:text-slate-400">
+                            4-Digit Login PIN:
+                          </label>
+                          <input
+                            type="tel"
+                            inputMode="numeric"
+                            maxLength={4}
+                            value={draftPin}
+                            onChange={(e) =>
+                              setPendingPinDrafts((prev) => ({
+                                ...prev,
+                                [app.id]: sanitizeDriverPin(e.target.value),
+                              }))
+                            }
+                            className="w-24 h-9 rounded-lg bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-700 text-center font-plate text-sm font-extrabold text-slate-900 dark:text-[#FACC15]"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2.5">
                           <button
                             type="button"
                             disabled={isBusy}
-                            onClick={() => handleApprove(driver)}
-                            className="h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#090D16] text-sm font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                            onClick={() => void handleApproveApplication(app)}
+                            className="h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-[#090D16] text-sm font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                           >
-                            <Check className="w-4 h-4" />
-                            Approve &amp; Live
+                            {isBusy ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Check className="w-4 h-4 stroke-[2.5]" />
+                            )}
+                            <span>Approve &amp; Live</span>
                           </button>
 
                           <button
                             type="button"
                             disabled={isBusy}
-                            onClick={() => handleDelete(driver.id)}
-                            className="h-11 rounded-xl bg-red-50 hover:bg-red-100 dark:bg-red-500/15 dark:hover:bg-red-500/25 border border-red-200 dark:border-red-500/35 text-red-700 dark:text-red-300 text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                            onClick={() => void handleRejectApplication(app)}
+                            className="h-11 rounded-xl bg-red-50 hover:bg-red-100 dark:bg-red-500/15 dark:hover:bg-red-500/25 border border-red-200 dark:border-red-500/35 disabled:opacity-60 text-red-700 dark:text-red-300 text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
-                            Reject
+                            <span>Reject</span>
                           </button>
                         </div>
                       </div>
@@ -1274,6 +1666,218 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
               </div>
             </div>
           )}
+
+          {/* TAB: REAL-TIME USER COMPLAINTS */}
+          {activeTab === 'complaints' && (
+            <div className="space-y-4">
+              {/* Header Bar + Filters + Refresh */}
+              <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs dark:shadow-none">
+                <div>
+                  <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                    <MessageSquareWarning className="w-4.5 h-4.5 text-amber-600 dark:text-[#FACC15]" />
+                    <span>User Complaints</span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-[10px] font-extrabold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      Live
+                    </span>
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    {pendingComplaintsCount} Pending · {complaints.length - pendingComplaintsCount} Resolved · {complaints.length} Total
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800/80 p-1 gap-1">
+                    {(['all', 'Pending', 'Resolved'] as const).map((statusOption) => (
+                      <button
+                        key={statusOption}
+                        type="button"
+                        onClick={() => setComplaintFilter(statusOption)}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                          complaintFilter === statusOption
+                            ? 'bg-white dark:bg-[#111827] text-slate-900 dark:text-white shadow-2xs'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        {statusOption === 'all' ? 'All' : statusOption}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isLoadingComplaints}
+                    onClick={() => void loadComplaints()}
+                    className="min-h-[36px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${isLoadingComplaints ? 'animate-spin' : ''}`}
+                    />
+                    <span>Refresh</span>
+                  </button>
+                </div>
+              </div>
+
+              {isLoadingComplaints && complaints.length === 0 ? (
+                <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-8 text-center text-sm text-slate-500 dark:text-slate-400 flex items-center justify-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Loading user complaints...</span>
+                </div>
+              ) : visibleComplaints.length === 0 ? (
+                <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-8 text-center space-y-2 shadow-xs dark:shadow-none">
+                  <div className="mx-auto w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                    <CheckCircle2 className="w-6 h-6" />
+                  </div>
+                  <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    {complaintFilter === 'Pending'
+                      ? 'No Pending Complaints'
+                      : complaintFilter === 'Resolved'
+                        ? 'No Resolved Complaints Yet'
+                        : 'No User Complaints Yet'}
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    New complaints submitted from Support Care &amp; Safety will appear here automatically.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {visibleComplaints.map((complaint) => {
+                    const isBusy = busyComplaintId === complaint.id;
+                    const isResolved = complaint.status === 'Resolved';
+                    const cleanPhone = sanitizeMobileNumber(complaint.contact_number);
+
+                    return (
+                      <div
+                        key={complaint.id}
+                        className={`rounded-2xl bg-white dark:bg-[#111827] border p-4 sm:p-5 space-y-3.5 shadow-xs dark:shadow-none ${
+                          isResolved
+                            ? 'border-emerald-200/80 dark:border-emerald-500/25'
+                            : 'border-amber-300/80 dark:border-[#FACC15]/35'
+                        }`}
+                      >
+                        {/* Top Row: User Name, Status Badge, Date & Time */}
+                        <div className="flex flex-wrap items-start justify-between gap-2.5">
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h4 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
+                                {complaint.user_name}
+                              </h4>
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-extrabold ${
+                                  isResolved
+                                    ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30'
+                                    : 'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-500/30'
+                                }`}
+                              >
+                                {isResolved ? (
+                                  <CheckCircle2 className="w-3 h-3" />
+                                ) : (
+                                  <Clock className="w-3 h-3" />
+                                )}
+                                <span>{complaint.status}</span>
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+                              <a
+                                href={buildCallUrl(cleanPhone)}
+                                className="inline-flex items-center gap-1 font-plate font-bold text-blue-600 dark:text-blue-400 hover:underline"
+                              >
+                                <PhoneCall className="w-3.5 h-3.5" />
+                                <span>+91 {cleanPhone}</span>
+                              </a>
+                              <span className="inline-flex items-center gap-1">
+                                <Calendar className="w-3.5 h-3.5" />
+                                <span>{formatComplaintDateTime(complaint.created_at)}</span>
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Complaint Message */}
+                        <div className="rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200/80 dark:border-slate-800 px-3.5 py-3 text-xs sm:text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
+                          {complaint.complaint_message}
+                        </div>
+
+                        {/* Action Bar: Call, WhatsApp, Mark Resolved, Delete */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <a
+                              href={buildCallUrl(cleanPhone)}
+                              className="min-h-[38px] px-3.5 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/15 dark:hover:bg-blue-500/25 border border-blue-200 dark:border-blue-500/30 text-blue-700 dark:text-blue-300 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                            >
+                              <PhoneCall className="w-3.5 h-3.5" />
+                              <span>Call</span>
+                            </a>
+
+                            <a
+                              href={buildComplaintWhatsAppUrl(cleanPhone, complaint.user_name)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="min-h-[38px] px-3.5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-2xs"
+                            >
+                              <WhatsAppIcon className="w-3.5 h-3.5 text-white" />
+                              <span>WhatsApp</span>
+                            </a>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleToggleComplaintStatus(complaint)}
+                              className={`min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 ${
+                                isResolved
+                                  ? 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
+                                  : 'bg-[#FACC15] hover:bg-yellow-300 text-[#090D16] shadow-xs'
+                              }`}
+                            >
+                              {isBusy ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                              )}
+                              <span>{isResolved ? 'Mark Pending' : 'Mark Resolved'}</span>
+                            </button>
+
+                            {confirmDeleteComplaintId === complaint.id ? (
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleDeleteComplaint(complaint.id)}
+                                  className="min-h-[38px] px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold cursor-pointer"
+                                >
+                                  Confirm
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteComplaintId(null)}
+                                  className="min-h-[38px] px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => setConfirmDeleteComplaintId(complaint.id)}
+                                aria-label={`Delete complaint from ${complaint.user_name}`}
+                                className="min-h-[38px] min-w-[38px] rounded-xl bg-red-50 hover:bg-red-100 dark:bg-red-500/15 text-red-600 dark:text-red-400 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-60"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -1558,6 +2162,33 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
         }
         onClose={() => setDetailsDriver(null)}
       />
+
+      {/* Pending Application Photo Lightbox */}
+      {zoomedPendingPhoto && (
+        <div
+          className="fixed inset-0 z-[80] bg-black/90 flex flex-col items-center justify-center p-4"
+          onClick={() => setZoomedPendingPhoto(null)}
+        >
+          <div className="w-full max-w-lg space-y-3" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between text-white">
+              <span className="text-sm font-bold truncate">{zoomedPendingPhoto.title}</span>
+              <button
+                type="button"
+                onClick={() => setZoomedPendingPhoto(null)}
+                className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <img
+              src={zoomedPendingPhoto.url}
+              alt={zoomedPendingPhoto.title}
+              referrerPolicy="no-referrer"
+              className="w-full max-h-[75vh] object-contain rounded-2xl bg-black"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };

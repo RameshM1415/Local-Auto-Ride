@@ -24,6 +24,7 @@ export const DRIVERS_TABLE = 'drivers';
 export const RIDE_BOOKINGS_TABLE = 'ride_bookings';
 export const DRIVER_APPLICATIONS_TABLE = 'driver_applications';
 export const VERIFICATION_AGENTS_TABLE = 'verification_agents';
+export const USER_COMPLAINTS_TABLE = 'user_complaints';
 
 export const SUPABASE_SETUP_SQL = `-- Run in Supabase SQL Editor to create the drivers & ride_bookings tables and storage bucket:
 create table if not exists public.drivers (
@@ -111,24 +112,34 @@ create table if not exists public.driver_applications (
   id uuid default gen_random_uuid() primary key,
   first_name text not null,
   last_name text,
+  full_name text not null,
+  phone text not null,
+  whatsapp_phone text,
   dob text not null,
-  mobile_number text not null,
   email text,
   vehicle_type text not null check (vehicle_type in ('E-Rickshaw (Toto)', 'Auto Rickshaw')),
   vehicle_number text not null,
-  stand_area text not null,
-  self_photo_url text default '',
-  vehicle_photo_url text default '',
+  seating_capacity text default '4 Seater • Reserve & Local',
+  stand_name text not null,
+  lat double precision,
+  lng double precision,
+  self_photo text default '',
+  vehicle_photo text default '',
   status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
   approved_by text,
-  assigned_pin text,
-  created_at timestamptz default now(),
-  updated_at timestamptz default now()
+  created_at timestamptz default now()
 );
 
-alter table public.driver_applications add column if not exists assigned_pin text;
+alter table public.driver_applications add column if not exists full_name text;
+alter table public.driver_applications add column if not exists phone text;
+alter table public.driver_applications add column if not exists whatsapp_phone text;
+alter table public.driver_applications add column if not exists seating_capacity text;
+alter table public.driver_applications add column if not exists stand_name text;
+alter table public.driver_applications add column if not exists lat double precision;
+alter table public.driver_applications add column if not exists lng double precision;
+alter table public.driver_applications add column if not exists self_photo text;
+alter table public.driver_applications add column if not exists vehicle_photo text;
 alter table public.driver_applications add column if not exists approved_by text;
-alter table public.driver_applications add column if not exists updated_at timestamptz default now();
 
 alter table public.driver_applications enable row level security;
 
@@ -150,4 +161,20 @@ alter table public.verification_agents enable row level security;
 create policy "Public read verification agents" on public.verification_agents for select using (true);
 create policy "Owner insert verification agents" on public.verification_agents for insert with check (true);
 create policy "Owner update verification agents" on public.verification_agents for update using (true);
-create policy "Owner delete verification agents" on public.verification_agents for delete using (true);`;
+create policy "Owner delete verification agents" on public.verification_agents for delete using (true);
+
+create table if not exists public.user_complaints (
+  id uuid default gen_random_uuid() primary key,
+  user_name text not null,
+  contact_number text not null,
+  complaint_message text not null,
+  status text not null default 'Pending' check (status in ('Pending', 'Resolved')),
+  created_at timestamptz default now()
+);
+
+alter table public.user_complaints enable row level security;
+
+create policy "Public create user complaints" on public.user_complaints for insert with check (true);
+create policy "Admin read user complaints" on public.user_complaints for select using (true);
+create policy "Admin update user complaints" on public.user_complaints for update using (true);
+create policy "Admin delete user complaints" on public.user_complaints for delete using (true);`;

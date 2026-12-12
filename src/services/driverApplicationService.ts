@@ -79,36 +79,87 @@ export function clearPendingApplicationPhone(): void {
   }
 }
 
+const DRIVER_APPLICATION_SELECT_COLUMNS =
+  'id, first_name, last_name, full_name, phone, whatsapp_phone, dob, email, vehicle_type, vehicle_number, seating_capacity, stand_name, lat, lng, self_photo, vehicle_photo, status, approved_by, created_at';
+
 function normalizeStatus(raw: unknown): DriverApplicationStatus {
   if (raw === 'approved') return 'approved';
   if (raw === 'rejected') return 'rejected';
   return 'pending';
 }
 
+function toFiniteNumber(raw: unknown): number | null {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  if (typeof raw === 'string' && raw.trim() !== '') {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
+function defaultSeatingForVehicle(vehicleType: VehicleType): string {
+  return vehicleType === 'Auto Rickshaw'
+    ? '3 Seater • Reserve & Local'
+    : '4 Seater • Reserve & Local';
+}
+
 function normalizeApplicationRow(raw: Record<string, unknown>): DriverApplication {
+  const firstName = String(raw.first_name ?? '').trim();
+  const lastName =
+    raw.last_name !== undefined && raw.last_name !== null && String(raw.last_name).trim() !== ''
+      ? String(raw.last_name).trim()
+      : null;
+  const fullNameRaw =
+    raw.full_name !== undefined && raw.full_name !== null && String(raw.full_name).trim() !== ''
+      ? String(raw.full_name).trim()
+      : [firstName, lastName || ''].filter(Boolean).join(' ');
+  const phone = sanitizeMobileNumber(String(raw.phone ?? raw.mobile_number ?? ''));
+  const whatsappPhone =
+    raw.whatsapp_phone !== undefined &&
+    raw.whatsapp_phone !== null &&
+    String(raw.whatsapp_phone).trim() !== ''
+      ? sanitizeMobileNumber(String(raw.whatsapp_phone))
+      : phone || null;
+  const vehicleType: VehicleType =
+    raw.vehicle_type === 'Auto Rickshaw' ? 'Auto Rickshaw' : 'E-Rickshaw (Toto)';
+  const standName = String(raw.stand_name ?? raw.stand_area ?? '').trim();
+  const selfPhoto = String(raw.self_photo ?? raw.self_photo_url ?? '');
+  const vehiclePhoto = String(raw.vehicle_photo ?? raw.vehicle_photo_url ?? '');
+  const seatingCapacity =
+    raw.seating_capacity !== undefined &&
+    raw.seating_capacity !== null &&
+    String(raw.seating_capacity).trim() !== ''
+      ? String(raw.seating_capacity).trim()
+      : defaultSeatingForVehicle(vehicleType);
+
   return {
     id: String(raw.id ?? `app-${Date.now()}`),
-    first_name: String(raw.first_name ?? ''),
-    last_name:
-      raw.last_name !== undefined && raw.last_name !== null && String(raw.last_name).trim() !== ''
-        ? String(raw.last_name)
-        : null,
+    first_name: firstName || fullNameRaw,
+    last_name: lastName,
+    full_name: fullNameRaw || firstName,
+    phone,
+    whatsapp_phone: whatsappPhone,
+    mobile_number: phone,
     dob: String(raw.dob ?? ''),
-    mobile_number: sanitizeMobileNumber(String(raw.mobile_number ?? '')),
     email:
       raw.email !== undefined && raw.email !== null && String(raw.email).trim() !== ''
-        ? String(raw.email)
+        ? String(raw.email).trim()
         : null,
-    vehicle_type:
-      raw.vehicle_type === 'Auto Rickshaw' ? 'Auto Rickshaw' : 'E-Rickshaw (Toto)',
+    vehicle_type: vehicleType,
     vehicle_number: formatVehicleNumber(String(raw.vehicle_number ?? '')),
-    stand_area: String(raw.stand_area ?? ''),
-    self_photo_url: String(raw.self_photo_url ?? ''),
-    vehicle_photo_url: String(raw.vehicle_photo_url ?? ''),
+    seating_capacity: seatingCapacity,
+    stand_name: standName,
+    stand_area: standName,
+    lat: toFiniteNumber(raw.lat),
+    lng: toFiniteNumber(raw.lng),
+    self_photo: selfPhoto,
+    vehicle_photo: vehiclePhoto,
+    self_photo_url: selfPhoto,
+    vehicle_photo_url: vehiclePhoto,
     status: normalizeStatus(raw.status),
     approved_by:
       raw.approved_by !== undefined && raw.approved_by !== null && String(raw.approved_by).trim() !== ''
-        ? String(raw.approved_by)
+        ? String(raw.approved_by).trim()
         : null,
     assigned_pin:
       raw.assigned_pin !== undefined && raw.assigned_pin !== null && String(raw.assigned_pin).trim() !== ''
@@ -147,7 +198,12 @@ function upsertLocalApplication(app: DriverApplication): void {
   writeLocalApplications(next);
 }
 
-export function getApplicationFullName(app: Pick<DriverApplication, 'first_name' | 'last_name'>): string {
+export function getApplicationFullName(
+  app: Pick<DriverApplication, 'first_name' | 'last_name'> & { full_name?: string },
+): string {
+  if (app.full_name && app.full_name.trim()) {
+    return app.full_name.trim();
+  }
   return [app.first_name.trim(), (app.last_name || '').trim()].filter(Boolean).join(' ');
 }
 
@@ -204,63 +260,88 @@ export async function submitDriverApplication(
   input: DriverApplicationInput,
 ): Promise<{ application: DriverApplication; savedToCloud: boolean; cloudWarning: string }> {
   const cleanPhone = sanitizeMobileNumber(input.mobile_number);
-  const payload = {
-    first_name: input.first_name.trim(),
-    last_name: input.last_name?.trim() || null,
+  const cleanWhatsapp =
+    sanitizeMobileNumber(input.whatsapp_phone || cleanPhone) || cleanPhone;
+  const firstName = input.first_name.trim();
+  const lastName = input.last_name?.trim() || null;
+  const fullName = [firstName, lastName || ''].filter(Boolean).join(' ');
+  const seatingCapacity =
+    input.seating_capacity?.trim() || defaultSeatingForVehicle(input.vehicle_type);
+  const standName = input.stand_area.trim();
+  const lat = typeof input.lat === 'number' && Number.isFinite(input.lat) ? input.lat : null;
+  const lng = typeof input.lng === 'number' && Number.isFinite(input.lng) ? input.lng : null;
+
+  const exactPayload = {
+    first_name: firstName,
+    last_name: lastName,
+    full_name: fullName,
+    phone: cleanPhone,
+    whatsapp_phone: cleanWhatsapp,
     dob: input.dob.trim(),
-    mobile_number: cleanPhone,
     email: input.email?.trim() || null,
     vehicle_type: input.vehicle_type,
     vehicle_number: formatVehicleNumber(input.vehicle_number),
-    stand_area: input.stand_area.trim(),
-    self_photo_url: input.self_photo_url,
-    vehicle_photo_url: input.vehicle_photo_url,
+    seating_capacity: seatingCapacity,
+    stand_name: standName,
+    lat,
+    lng,
+    self_photo: input.self_photo_url || '',
+    vehicle_photo: input.vehicle_photo_url || '',
     status: 'pending' as const,
+    approved_by: null,
   };
 
   if (supabase && isSupabaseConfigured) {
-    try {
-      const { data, error } = await supabase
-        .from(DRIVER_APPLICATIONS_TABLE)
-        .insert([payload])
-        .select()
-        .single();
+    const { data, error } = await supabase
+      .from(DRIVER_APPLICATIONS_TABLE)
+      .insert([exactPayload])
+      .select(DRIVER_APPLICATION_SELECT_COLUMNS)
+      .single();
 
-      if (!error && data) {
-        const normalized = normalizeApplicationRow(data as Record<string, unknown>);
-        upsertLocalApplication(normalized);
-        setPendingApplicationPhone(cleanPhone);
-        return { application: normalized, savedToCloud: true, cloudWarning: '' };
-      }
-
-      // Surface database error if table exists with RLS/validation issue, or fall back locally if table not created yet
-      if (error && !/does not exist|relation|schema cache/i.test(error.message || '')) {
-        throw new Error(`Application save karne mein Supabase error aaya: ${error.message}`);
-      }
-    } catch (err) {
-      if (err instanceof Error && err.message.includes('Supabase error')) {
-        throw err;
-      }
+    if (!error && data) {
+      const normalized = normalizeApplicationRow(data as Record<string, unknown>);
+      upsertLocalApplication(normalized);
+      setPendingApplicationPhone(cleanPhone);
+      return { application: normalized, savedToCloud: true, cloudWarning: '' };
     }
+
+    throw new Error(
+      `Failed to submit application to Supabase: ${error?.message || 'Unknown database error'}`,
+    );
   }
 
-  const localApp: DriverApplication = {
+  const localApp = normalizeApplicationRow({
     id: `local-app-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    ...payload,
-    approved_by: null,
-    assigned_pin: null,
+    ...exactPayload,
     created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  };
+  });
   upsertLocalApplication(localApp);
   setPendingApplicationPhone(cleanPhone);
   return {
     application: localApp,
     savedToCloud: false,
-    cloudWarning: isSupabaseConfigured
-      ? 'Supabase driver_applications table abhi setup nahi hai — locally save kiya gaya hai.'
-      : '',
+    cloudWarning: 'Supabase is not configured — saved locally on this device only.',
   };
+}
+
+async function lookupDriverPinFromDriversTable(cleanPhone: string): Promise<string | null> {
+  if (!supabase || !isSupabaseConfigured || cleanPhone.length !== 10) return null;
+  try {
+    const variants = [cleanPhone, `91${cleanPhone}`, `+91${cleanPhone}`];
+    const { data, error } = await supabase
+      .from(DRIVERS_TABLE)
+      .select('driver_pin')
+      .in('mobile_number', variants)
+      .limit(1);
+
+    if (!error && Array.isArray(data) && data.length > 0) {
+      const pin = sanitizeDriverPin(String((data[0] as Record<string, unknown>).driver_pin ?? ''));
+      if (pin.length === 4) return pin;
+    }
+  } catch {
+    // Ignore secondary lookup errors
+  }
+  return null;
 }
 
 export async function fetchApplicationStatusByPhone(
@@ -274,61 +355,82 @@ export async function fetchApplicationStatusByPhone(
       const variants = [cleanPhone, `91${cleanPhone}`, `+91${cleanPhone}`];
       const { data, error } = await supabase
         .from(DRIVER_APPLICATIONS_TABLE)
-        .select('*')
-        .in('mobile_number', variants)
+        .select(DRIVER_APPLICATION_SELECT_COLUMNS)
+        .in('phone', variants)
         .order('created_at', { ascending: false })
         .limit(1);
 
       if (!error && Array.isArray(data) && data.length > 0) {
         const normalized = normalizeApplicationRow(data[0] as Record<string, unknown>);
+        if (normalized.status === 'approved' && !normalized.assigned_pin) {
+          const pin = await lookupDriverPinFromDriversTable(cleanPhone);
+          if (pin) {
+            normalized.assigned_pin = pin;
+          }
+        }
         upsertLocalApplication(normalized);
         return normalized;
       }
+
+      if (!error) {
+        return null;
+      }
     } catch {
-      // Fallback to local storage below
+      // Fall back to local cache only on offline/network error
     }
   }
 
   const localMatches = readLocalApplications()
-    .filter((a) => sanitizeMobileNumber(a.mobile_number) === cleanPhone)
+    .filter((a) => sanitizeMobileNumber(a.phone || a.mobile_number) === cleanPhone)
     .sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0));
 
   return localMatches[0] ?? null;
 }
 
-export async function fetchAllDriverApplications(): Promise<DriverApplication[]> {
-  let cloudApps: DriverApplication[] = [];
+/**
+ * Fetches live pending rows directly from Supabase `driver_applications`
+ * where `status = 'pending'` ordered by `created_at DESC`.
+ * Never injects hardcoded demo records.
+ */
+export async function fetchPendingDriverApplications(): Promise<DriverApplication[]> {
+  if (supabase && isSupabaseConfigured) {
+    const { data, error } = await supabase
+      .from(DRIVER_APPLICATIONS_TABLE)
+      .select(DRIVER_APPLICATION_SELECT_COLUMNS)
+      .eq('status', 'pending')
+      .order('created_at', { ascending: false });
 
+    if (error) {
+      throw new Error(`Unable to fetch pending applications: ${error.message}`);
+    }
+
+    return Array.isArray(data)
+      ? data.map((row) => normalizeApplicationRow(row as Record<string, unknown>))
+      : [];
+  }
+
+  return readLocalApplications()
+    .filter((a) => a.status === 'pending')
+    .sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0));
+}
+
+export async function fetchAllDriverApplications(): Promise<DriverApplication[]> {
   if (supabase && isSupabaseConfigured) {
     try {
       const { data, error } = await supabase
         .from(DRIVER_APPLICATIONS_TABLE)
-        .select('*')
+        .select(DRIVER_APPLICATION_SELECT_COLUMNS)
         .order('created_at', { ascending: false });
 
       if (!error && Array.isArray(data)) {
-        cloudApps = data.map((row) => normalizeApplicationRow(row as Record<string, unknown>));
+        return data.map((row) => normalizeApplicationRow(row as Record<string, unknown>));
       }
     } catch {
-      // Ignore network errors and use local cache
+      // Fall back to local cache only if network fails
     }
   }
 
-  const localApps = readLocalApplications();
-  const mergedMap = new Map<string, DriverApplication>();
-
-  for (const item of cloudApps) {
-    mergedMap.set(item.id, item);
-  }
-  for (const item of localApps) {
-    if (!mergedMap.has(item.id) && item.id.startsWith('local-app-')) {
-      mergedMap.set(item.id, item);
-    } else if (!mergedMap.has(item.id) && cloudApps.length === 0) {
-      mergedMap.set(item.id, item);
-    }
-  }
-
-  return Array.from(mergedMap.values()).sort(
+  return readLocalApplications().sort(
     (a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0),
   );
 }
@@ -339,72 +441,40 @@ export async function approveDriverApplication(
   customPin?: string,
   coords?: { latitude: number; longitude: number } | null,
 ): Promise<{ application: DriverApplication; driver: Driver; assignedPin: string }> {
+  const cleanPhone = sanitizeMobileNumber(application.phone || application.mobile_number);
+  const cleanWhatsapp =
+    sanitizeMobileNumber(application.whatsapp_phone || cleanPhone) || cleanPhone;
   const assignedPin =
     customPin && sanitizeDriverPin(customPin).length === 4
       ? sanitizeDriverPin(customPin)
-      : getDefaultPinForMobile(application.mobile_number);
+      : getDefaultPinForMobile(cleanPhone);
 
   const fullName = getApplicationFullName(application);
-  const cleanPhone = sanitizeMobileNumber(application.mobile_number);
+  const standName = (application.stand_name || application.stand_area || '').trim();
+  const selfPhoto = application.self_photo || application.self_photo_url || '';
+  const vehiclePhoto = application.vehicle_photo || application.vehicle_photo_url || '';
+  const seatingCapacity =
+    application.seating_capacity?.trim() || defaultSeatingForVehicle(application.vehicle_type);
   const nowIso = new Date().toISOString();
 
   recordLocalDriverApprover(cleanPhone, approvedBy);
 
-  // 1. Update driver_applications status to 'approved'
-  let updatedApplication: DriverApplication = {
-    ...application,
-    status: 'approved',
-    approved_by: approvedBy,
-    assigned_pin: assignedPin,
-    updated_at: nowIso,
-  };
+  const resolvedLat =
+    coords && typeof coords.latitude === 'number' && Number.isFinite(coords.latitude)
+      ? coords.latitude
+      : typeof application.lat === 'number' && Number.isFinite(application.lat)
+        ? application.lat
+        : null;
+  const resolvedLng =
+    coords && typeof coords.longitude === 'number' && Number.isFinite(coords.longitude)
+      ? coords.longitude
+      : typeof application.lng === 'number' && Number.isFinite(application.lng)
+        ? application.lng
+        : null;
+  const hasCoords = resolvedLat !== null && resolvedLng !== null;
 
-  if (supabase && isSupabaseConfigured && !application.id.startsWith('local-app-')) {
-    try {
-      const { data, error } = await supabase
-        .from(DRIVER_APPLICATIONS_TABLE)
-        .update({
-          status: 'approved',
-          approved_by: approvedBy,
-          assigned_pin: assignedPin,
-          updated_at: nowIso,
-        })
-        .eq('id', application.id)
-        .select();
-
-      if (!error && Array.isArray(data) && data.length > 0) {
-        updatedApplication = normalizeApplicationRow(data[0] as Record<string, unknown>);
-      } else if (error && /assigned_pin|column/i.test(error.message || '')) {
-        const { data: fallbackData, error: fallbackErr } = await supabase
-          .from(DRIVER_APPLICATIONS_TABLE)
-          .update({
-            status: 'approved',
-            approved_by: approvedBy,
-            updated_at: nowIso,
-          })
-          .eq('id', application.id)
-          .select();
-        if (!fallbackErr && Array.isArray(fallbackData) && fallbackData.length > 0) {
-          updatedApplication = {
-            ...normalizeApplicationRow(fallbackData[0] as Record<string, unknown>),
-            assigned_pin: assignedPin,
-          };
-        }
-      }
-    } catch {
-      // Continue to local persistence & driver creation
-    }
-  }
-  upsertLocalApplication(updatedApplication);
-
-  // 2. Automatically create or activate driver in Supabase `drivers` table
+  // 1. Insert or activate driver in Supabase `drivers` table
   let activatedDriver: Driver | null = null;
-  const hasCoords =
-    coords &&
-    typeof coords.latitude === 'number' &&
-    Number.isFinite(coords.latitude) &&
-    typeof coords.longitude === 'number' &&
-    Number.isFinite(coords.longitude);
 
   if (supabase && isSupabaseConfigured) {
     try {
@@ -420,17 +490,18 @@ export async function approveDriverApplication(
         activatedDriver = await updateDriver(existingId, {
           driver_name: fullName,
           mobile_number: cleanPhone,
-          whatsapp_number: cleanPhone,
+          whatsapp_number: cleanWhatsapp,
           driver_pin: assignedPin,
           vehicle_type: application.vehicle_type,
           vehicle_number: application.vehicle_number,
-          stand_area: application.stand_area,
-          photo_url: application.vehicle_photo_url || '',
-          self_photo_url: application.self_photo_url || null,
-          photo_updated_at: application.vehicle_photo_url ? nowIso : null,
+          stand_area: standName,
+          seating_info: seatingCapacity,
+          photo_url: vehiclePhoto,
+          self_photo_url: selfPhoto || null,
+          photo_updated_at: vehiclePhoto ? nowIso : null,
           approved_by: approvedBy,
-          latitude: hasCoords ? coords!.latitude : undefined,
-          longitude: hasCoords ? coords!.longitude : undefined,
+          latitude: hasCoords ? resolvedLat : undefined,
+          longitude: hasCoords ? resolvedLng : undefined,
           is_available: true,
           is_approved: true,
         });
@@ -445,33 +516,61 @@ export async function approveDriverApplication(
       {
         driver_name: fullName,
         mobile_number: cleanPhone,
-        whatsapp_number: cleanPhone,
+        whatsapp_number: cleanWhatsapp,
         driver_pin: assignedPin,
         vehicle_type: application.vehicle_type,
         vehicle_number: application.vehicle_number,
-        stand_area: application.stand_area,
-        seating_info:
-          application.vehicle_type === 'E-Rickshaw (Toto)'
-            ? '4 Seater • Reserve & Local'
-            : '3 Seater • Reserve & Local',
-        photo_url: application.vehicle_photo_url || '',
-        self_photo_url: application.self_photo_url || null,
-        photo_updated_at: application.vehicle_photo_url ? nowIso : null,
+        stand_area: standName,
+        seating_info: seatingCapacity,
+        photo_url: vehiclePhoto,
+        self_photo_url: selfPhoto || null,
+        photo_updated_at: vehiclePhoto ? nowIso : null,
         approved_by: approvedBy,
-        latitude: hasCoords ? coords!.latitude : null,
-        longitude: hasCoords ? coords!.longitude : null,
+        latitude: hasCoords ? resolvedLat : null,
+        longitude: hasCoords ? resolvedLng : null,
         is_available: true,
       },
       { isApproved: true },
     );
   }
 
+  // 2. Update `driver_applications` row status = 'approved' & approved_by
+  let updatedApplication: DriverApplication = {
+    ...application,
+    status: 'approved',
+    approved_by: approvedBy,
+    assigned_pin: assignedPin,
+  };
+
+  if (supabase && isSupabaseConfigured && !application.id.startsWith('local-app-')) {
+    const { data, error } = await supabase
+      .from(DRIVER_APPLICATIONS_TABLE)
+      .update({
+        status: 'approved',
+        approved_by: approvedBy,
+      })
+      .eq('id', application.id)
+      .select(DRIVER_APPLICATION_SELECT_COLUMNS);
+
+    if (error) {
+      throw new Error(`Driver created, but failed to update application status: ${error.message}`);
+    }
+
+    if (Array.isArray(data) && data.length > 0) {
+      updatedApplication = {
+        ...normalizeApplicationRow(data[0] as Record<string, unknown>),
+        assigned_pin: assignedPin,
+      };
+    }
+  }
+  upsertLocalApplication(updatedApplication);
+
   return {
     application: updatedApplication,
     driver: {
       ...activatedDriver,
       approved_by: approvedBy,
-      self_photo_url: application.self_photo_url || activatedDriver.self_photo_url || null,
+      self_photo_url: selfPhoto || activatedDriver.self_photo_url || null,
     },
     assignedPin,
   };
@@ -501,66 +600,64 @@ export async function fastOnSpotKycApprove(
       ? sanitizeDriverPin(input.customPin)
       : getDefaultPinForMobile(cleanPhone);
 
-  const nowIso = new Date().toISOString();
-  const appPayload = {
-    first_name: input.firstName.trim(),
-    last_name: input.lastName?.trim() || null,
-    dob: 'On-Spot KYC',
-    mobile_number: cleanPhone,
-    email: null,
-    vehicle_type: input.vehicleType,
-    vehicle_number: formatVehicleNumber(input.vehicleNumber),
-    stand_area: input.standArea.trim(),
-    self_photo_url: input.selfPhotoUrl,
-    vehicle_photo_url: input.vehiclePhotoUrl,
-    status: 'approved' as const,
-    approved_by: approvedBy,
-    assigned_pin: assignedPin,
-  };
-
-  let createdApp: DriverApplication = {
-    id: `local-app-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    ...appPayload,
-    created_at: nowIso,
-    updated_at: nowIso,
-  };
-
-  if (supabase && isSupabaseConfigured) {
-    try {
-      const { data, error } = await supabase
-        .from(DRIVER_APPLICATIONS_TABLE)
-        .insert([appPayload])
-        .select()
-        .single();
-
-      if (!error && data) {
-        createdApp = normalizeApplicationRow(data as Record<string, unknown>);
-      } else if (error && /assigned_pin|column/i.test(error.message || '')) {
-        const { assigned_pin: _pin, ...withoutPin } = appPayload;
-        const { data: fallbackData, error: fallbackError } = await supabase
-          .from(DRIVER_APPLICATIONS_TABLE)
-          .insert([withoutPin])
-          .select()
-          .single();
-        if (!fallbackError && fallbackData) {
-          createdApp = {
-            ...normalizeApplicationRow(fallbackData as Record<string, unknown>),
-            assigned_pin: assignedPin,
-          };
-        }
-      }
-    } catch {
-      // Keep local audit record
-    }
-  }
-
-  upsertLocalApplication(createdApp);
-
+  const firstName = input.firstName.trim();
+  const lastName = input.lastName?.trim() || null;
+  const fullName = [firstName, lastName || ''].filter(Boolean).join(' ');
+  const seatingCapacity = defaultSeatingForVehicle(input.vehicleType);
   const hasCoords =
     typeof input.latitude === 'number' &&
     Number.isFinite(input.latitude) &&
     typeof input.longitude === 'number' &&
     Number.isFinite(input.longitude);
+
+  const nowIso = new Date().toISOString();
+  const exactPayload = {
+    first_name: firstName,
+    last_name: lastName,
+    full_name: fullName,
+    phone: cleanPhone,
+    whatsapp_phone: cleanPhone,
+    dob: 'On-Spot KYC',
+    email: null,
+    vehicle_type: input.vehicleType,
+    vehicle_number: formatVehicleNumber(input.vehicleNumber),
+    seating_capacity: seatingCapacity,
+    stand_name: input.standArea.trim(),
+    lat: hasCoords ? input.latitude! : null,
+    lng: hasCoords ? input.longitude! : null,
+    self_photo: input.selfPhotoUrl || '',
+    vehicle_photo: input.vehiclePhotoUrl || '',
+    status: 'approved' as const,
+    approved_by: approvedBy,
+  };
+
+  let createdApp: DriverApplication = normalizeApplicationRow({
+    id: `local-app-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    ...exactPayload,
+    assigned_pin: assignedPin,
+    created_at: nowIso,
+  });
+
+  if (supabase && isSupabaseConfigured) {
+    try {
+      const { data, error } = await supabase
+        .from(DRIVER_APPLICATIONS_TABLE)
+        .insert([exactPayload])
+        .select(DRIVER_APPLICATION_SELECT_COLUMNS)
+        .single();
+
+      if (!error && data) {
+        createdApp = {
+          ...normalizeApplicationRow(data as Record<string, unknown>),
+          assigned_pin: assignedPin,
+        };
+      }
+    } catch {
+      // Keep local audit record on transient failure
+    }
+  }
+
+  upsertLocalApplication(createdApp);
 
   return approveDriverApplication(
     createdApp,
@@ -574,31 +671,28 @@ export async function rejectDriverApplication(
   application: DriverApplication,
   rejectedBy: string,
 ): Promise<DriverApplication> {
-  const nowIso = new Date().toISOString();
   let updated: DriverApplication = {
     ...application,
     status: 'rejected',
     approved_by: rejectedBy,
-    updated_at: nowIso,
   };
 
   if (supabase && isSupabaseConfigured && !application.id.startsWith('local-app-')) {
-    try {
-      const { data, error } = await supabase
-        .from(DRIVER_APPLICATIONS_TABLE)
-        .update({
-          status: 'rejected',
-          approved_by: rejectedBy,
-          updated_at: nowIso,
-        })
-        .eq('id', application.id)
-        .select();
+    const { data, error } = await supabase
+      .from(DRIVER_APPLICATIONS_TABLE)
+      .update({
+        status: 'rejected',
+        approved_by: rejectedBy,
+      })
+      .eq('id', application.id)
+      .select(DRIVER_APPLICATION_SELECT_COLUMNS);
 
-      if (!error && Array.isArray(data) && data.length > 0) {
-        updated = normalizeApplicationRow(data[0] as Record<string, unknown>);
-      }
-    } catch {
-      // Local fallback below
+    if (error) {
+      throw new Error(`Failed to reject application: ${error.message}`);
+    }
+
+    if (Array.isArray(data) && data.length > 0) {
+      updated = normalizeApplicationRow(data[0] as Record<string, unknown>);
     }
   }
 

@@ -29,7 +29,7 @@ import {
   buildApplicantWhatsAppVerifyUrl,
   buildDriverWelcomeKitWhatsAppUrl,
   fastOnSpotKycApprove,
-  fetchAllDriverApplications,
+  fetchPendingDriverApplications,
   getApplicationFullName,
   getDefaultPinForMobile,
   getPermanentDriverIdFromPhone,
@@ -103,11 +103,20 @@ export const AgentDashboardModal: React.FC<AgentDashboardModalProps> = ({
   const [kycError, setKycError] = useState('');
   const [isSubmittingKyc, setIsSubmittingKyc] = useState(false);
 
+  const [pendingError, setPendingError] = useState('');
+
   const loadApplications = useCallback(async () => {
     setIsLoading(true);
+    setPendingError('');
     try {
-      const loaded = await fetchAllDriverApplications();
+      const loaded = await fetchPendingDriverApplications();
       setApplications(loaded);
+    } catch (err) {
+      setPendingError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Failed to load pending applications from Supabase.',
+      );
     } finally {
       setIsLoading(false);
     }
@@ -170,6 +179,7 @@ export const AgentDashboardModal: React.FC<AgentDashboardModalProps> = ({
     if (busyAppId) return;
     setBusyAppId(app.id);
     setToastMsg('');
+    setPendingError('');
     try {
       const chosenPin = pinDrafts[app.id] || getDefaultPinForMobile(app.mobile_number);
       const { application: updated, driver, assignedPin } = await approveDriverApplication(
@@ -177,7 +187,7 @@ export const AgentDashboardModal: React.FC<AgentDashboardModalProps> = ({
         approverStamp,
         chosenPin,
       );
-      setApplications((prev) => prev.map((item) => (item.id === app.id ? updated : item)));
+      setApplications((prev) => prev.filter((item) => item.id !== app.id && item.id !== updated.id));
       onDriverApproved(driver);
 
       const fullName = getApplicationFullName(app);
@@ -188,7 +198,11 @@ export const AgentDashboardModal: React.FC<AgentDashboardModalProps> = ({
         standArea: app.stand_area,
         assignedPin,
       });
-      setToastMsg(`${fullName} approve ho gaye aur live drivers list mein activate ho gaye!`);
+      setToastMsg(`${fullName} approved and activated in Live Drivers!`);
+    } catch (err) {
+      setPendingError(
+        err instanceof Error ? err.message : 'Unable to approve application. Please try again.',
+      );
     } finally {
       setBusyAppId(null);
     }
@@ -198,10 +212,15 @@ export const AgentDashboardModal: React.FC<AgentDashboardModalProps> = ({
     if (busyAppId) return;
     setBusyAppId(app.id);
     setToastMsg('');
+    setPendingError('');
     try {
       const updated = await rejectDriverApplication(app, approverStamp);
-      setApplications((prev) => prev.map((item) => (item.id === app.id ? updated : item)));
-      setToastMsg(`${getApplicationFullName(app)} ki application reject kar di gayi.`);
+      setApplications((prev) => prev.filter((item) => item.id !== app.id && item.id !== updated.id));
+      setToastMsg(`${getApplicationFullName(app)}'s application was rejected.`);
+    } catch (err) {
+      setPendingError(
+        err instanceof Error ? err.message : 'Unable to reject application. Please try again.',
+      );
     } finally {
       setBusyAppId(null);
     }
@@ -541,27 +560,46 @@ export const AgentDashboardModal: React.FC<AgentDashboardModalProps> = ({
           {/* ============================================================== */}
           {activeTab === 'pending' && (
             <div className="space-y-4">
-              {/* Search Bar */}
-              <div className="relative flex items-center">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search pending drivers by mobile number, name, plate, or stand..."
-                  className="w-full h-11 rounded-full bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-slate-800 pl-10 pr-10 text-xs sm:text-sm text-[#0F172A] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-blue-500 dark:focus:border-[#FACC15]"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="Clear search"
-                    className="absolute right-2 w-8 h-8 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white flex items-center justify-center cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
+              {/* Search Bar + Refresh Button */}
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1 flex items-center">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search pending drivers by mobile, name, plate, or stand..."
+                    className="w-full h-11 rounded-full bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-slate-800 pl-10 pr-10 text-xs sm:text-sm text-[#0F172A] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-blue-500 dark:focus:border-[#FACC15]"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Clear search"
+                      className="absolute right-2 w-8 h-8 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white flex items-center justify-center cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={isLoading}
+                  onClick={() => void loadApplications()}
+                  className="h-11 px-3.5 rounded-full bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/15 dark:hover:bg-blue-500/25 border border-blue-200 dark:border-blue-500/35 text-blue-700 dark:text-blue-300 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+                  <span>Refresh</span>
+                </button>
               </div>
+
+              {pendingError && (
+                <div className="rounded-xl bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/35 px-4 py-3 text-xs sm:text-sm text-red-700 dark:text-red-200 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{pendingError}</span>
+                </div>
+              )}
 
               {isLoading ? (
                 <div className="py-16 flex flex-col items-center justify-center gap-3 text-slate-500 dark:text-slate-400">
@@ -750,7 +788,7 @@ export const AgentDashboardModal: React.FC<AgentDashboardModalProps> = ({
                                 ) : (
                                   <CheckCircle2 className="w-4 h-4" />
                                 )}
-                                <span>Approve Driver</span>
+                                <span>Approve &amp; Live</span>
                               </button>
 
                               <button

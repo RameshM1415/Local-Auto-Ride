@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Copy,
   Eye,
   EyeOff,
   Headphones,
@@ -18,11 +19,13 @@ import {
   Lock,
   LogIn,
   LogOut,
+  Mail,
   MapPin,
   Navigation,
   Phone,
   RefreshCw,
   Save,
+  Send,
   Settings,
   Share2,
   ShieldAlert,
@@ -53,6 +56,10 @@ import { VehicleImage } from './VehicleImage';
 
 // Replace with your real 12-digit support number (including 91 country code)
 const SUPPORT_PHONE = '91XXXXXXXXXX';
+const SUPPORT_EMAIL = 'localautoride@zohomail.in';
+const SUPPORT_EMAIL_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(
+  'Local Auto Ride Support',
+)}`;
 
 type SettingsView = 'general' | 'driver-login-phone' | 'driver-login-pin' | 'driver-dashboard';
 
@@ -107,6 +114,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [cacheMessage, setCacheMessage] = useState('');
   const [shareMessage, setShareMessage] = useState('');
   const [isSupportExpanded, setIsSupportExpanded] = useState(false);
+  const [emailCopied, setEmailCopied] = useState(false);
+  const [copyToastMessage, setCopyToastMessage] = useState('');
+  const copyToastTimerRef = useRef<number | null>(null);
 
   // 2-Step Smart Auto-Detect Login form state (Agent or Driver)
   const [loginPhone, setLoginPhone] = useState('');
@@ -175,6 +185,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if (isOpen && !wasOpenRef.current) {
       setCacheMessage('');
       setShareMessage('');
+      setEmailCopied(false);
+      setCopyToastMessage('');
       resetTransientForms();
       versionTapsRef.current = [];
 
@@ -189,6 +201,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
     wasOpenRef.current = isOpen;
   }, [isOpen, initialDriverLoginPhone, activeDriver, onConsumePrefillPhone]);
+
+  useEffect(() => {
+    return () => {
+      if (copyToastTimerRef.current !== null) {
+        window.clearTimeout(copyToastTimerRef.current);
+      }
+    };
+  }, []);
 
   // Sync editor fields when active driver updates
   useEffect(() => {
@@ -480,6 +500,45 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     } catch {
       setShareMessage('Copy failed — use Support section or browser share.');
     }
+  };
+
+  const handleCopySupportEmail = async () => {
+    let copied = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(SUPPORT_EMAIL);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+
+    if (!copied && typeof document !== 'undefined') {
+      try {
+        const tempInput = document.createElement('textarea');
+        tempInput.value = SUPPORT_EMAIL;
+        tempInput.setAttribute('readonly', '');
+        tempInput.style.position = 'fixed';
+        tempInput.style.opacity = '0';
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempInput);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+    }
+
+    setEmailCopied(true);
+    setCopyToastMessage('Support email copied!');
+    if (copyToastTimerRef.current !== null) {
+      window.clearTimeout(copyToastTimerRef.current);
+    }
+    copyToastTimerRef.current = window.setTimeout(() => {
+      setEmailCopied(false);
+      setCopyToastMessage('');
+    }, 2600);
   };
 
   const handleBackNavigation = () => {
@@ -840,6 +899,66 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
+              {/* Help & Support Official Email Card */}
+              <div className="space-y-2.5">
+                <h3 className="px-1 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Help &amp; Support
+                </h3>
+
+                <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-xs dark:shadow-none p-4 space-y-3.5">
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-[#FACC15]/15 border border-amber-200/80 dark:border-[#FACC15]/30 text-amber-700 dark:text-[#FACC15] flex items-center justify-center shrink-0">
+                      <Mail className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+                        Official Support &amp; Contact
+                      </p>
+                      <div className="mt-1 flex items-center gap-1.5 min-w-0">
+                        <a
+                          href={SUPPORT_EMAIL_MAILTO}
+                          className="text-sm font-extrabold text-slate-900 dark:text-white hover:text-emerald-700 dark:hover:text-[#FACC15] hover:underline truncate transition-colors"
+                        >
+                          {SUPPORT_EMAIL}
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void handleCopySupportEmail();
+                          }}
+                          aria-label="Copy support email"
+                          title="Copy support email"
+                          className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                            emailCopied
+                              ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-400'
+                              : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {emailCopied ? (
+                            <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800/80">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-snug">
+                      For ride help, driver support, or feedback
+                    </p>
+                    <a
+                      href={SUPPORT_EMAIL_MAILTO}
+                      className="min-h-[38px] px-4 rounded-xl bg-[#16A34A] hover:bg-[#15803D] active:scale-[0.98] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 shadow-xs transition-all whitespace-nowrap"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Send Email</span>
+                    </a>
+                  </div>
+                </div>
+              </div>
+
               {/* Bottom Buttons: Driver Login / Driver or Agent Dashboard (+ New Driver Joining only when logged out) */}
               <div className="pt-2 space-y-3">
                 <button
@@ -868,6 +987,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                 )}
               </div>
+
+              {/* Clean Profile & Settings Footer */}
+              <footer className="pt-6 border-t border-slate-200 dark:border-slate-800 text-center space-y-1.5">
+                <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  Local Auto Ride
+                </p>
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Support:{' '}
+                  <a
+                    href={SUPPORT_EMAIL_MAILTO}
+                    className="font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
+                  >
+                    {SUPPORT_EMAIL}
+                  </a>
+                </p>
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  Made in India
+                </p>
+              </footer>
             </div>
           )}
 
@@ -1280,10 +1418,41 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 )}
               </div>
+
+              {/* Clean Driver Profile Footer */}
+              <footer className="pt-6 border-t border-slate-200 dark:border-slate-800 text-center space-y-1.5">
+                <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  Local Auto Ride
+                </p>
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Support:{' '}
+                  <a
+                    href={SUPPORT_EMAIL_MAILTO}
+                    className="font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
+                  >
+                    {SUPPORT_EMAIL}
+                  </a>
+                </p>
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  Made in India
+                </p>
+              </footer>
             </div>
           )}
         </div>
       </div>
+
+      {/* Copy Confirmation Toast */}
+      {copyToastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-[#090D16] shadow-xl border border-slate-700 dark:border-slate-200 flex items-center gap-2 text-xs sm:text-sm font-bold whitespace-nowrap"
+        >
+          <CheckCircle2 className="w-4 h-4 text-[#16A34A] dark:text-emerald-600 shrink-0" />
+          <span>{copyToastMessage}</span>
+        </div>
+      )}
     </div>
   );
 };

@@ -48,12 +48,21 @@ export interface DriverApplication {
   id: string;
   first_name: string;
   last_name?: string | null;
-  dob: string;
+  full_name: string;
+  phone: string;
+  whatsapp_phone?: string | null;
   mobile_number: string;
+  dob: string;
   email?: string | null;
   vehicle_type: VehicleType;
   vehicle_number: string;
+  seating_capacity?: string | null;
+  stand_name: string;
   stand_area: string;
+  lat?: number | null;
+  lng?: number | null;
+  self_photo: string;
+  vehicle_photo: string;
   self_photo_url: string;
   vehicle_photo_url: string;
   status: DriverApplicationStatus;
@@ -68,10 +77,14 @@ export interface DriverApplicationInput {
   last_name?: string;
   dob: string;
   mobile_number: string;
+  whatsapp_phone?: string;
   email?: string;
   vehicle_type: VehicleType;
   vehicle_number: string;
+  seating_capacity?: string;
   stand_area: string;
+  lat?: number | null;
+  lng?: number | null;
   self_photo_url: string;
   vehicle_photo_url: string;
 }

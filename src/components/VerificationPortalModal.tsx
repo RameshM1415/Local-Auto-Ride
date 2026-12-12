@@ -400,8 +400,10 @@ export const VerificationPortalModal: React.FC<VerificationPortalModalProps> = (
         assignedPin,
         approvedBy: session.label,
       });
+      setActionToast(`${fullName} approved & activated live! (${session.label})`);
+    } catch (err) {
       setActionToast(
-        `${fullName} verify & LIVE approve ho gaye! (${session.label})`,
+        err instanceof Error ? err.message : 'Unable to approve application. Please try again.',
       );
     } finally {
       setBusyAppId(null);
@@ -415,7 +417,11 @@ export const VerificationPortalModal: React.FC<VerificationPortalModalProps> = (
     try {
       const updatedApp = await rejectDriverApplication(app, session.label);
       setApplications((prev) => prev.map((a) => (a.id === app.id ? updatedApp : a)));
-      setActionToast(`${getApplicationFullName(app)} ki application reject kar di gayi.`);
+      setActionToast(`${getApplicationFullName(app)}'s application was rejected.`);
+    } catch (err) {
+      setActionToast(
+        err instanceof Error ? err.message : 'Unable to reject application. Please try again.',
+      );
     } finally {
       setBusyAppId(null);
     }

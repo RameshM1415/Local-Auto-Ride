@@ -189,15 +189,47 @@ export const DriverJoiningModal: React.FC<DriverJoiningModalProps> = ({
         uploadVehiclePhoto(vehiclePhotoFile),
       ]);
 
+      let capturedLat: number | null = null;
+      let capturedLng: number | null = null;
+      if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
+        await new Promise<void>((resolve) => {
+          try {
+            navigator.geolocation.getCurrentPosition(
+              (pos) => {
+                if (
+                  Number.isFinite(pos.coords.latitude) &&
+                  Number.isFinite(pos.coords.longitude)
+                ) {
+                  capturedLat = pos.coords.latitude;
+                  capturedLng = pos.coords.longitude;
+                }
+                resolve();
+              },
+              () => resolve(),
+              { enableHighAccuracy: false, timeout: 2500, maximumAge: 60000 },
+            );
+          } catch {
+            resolve();
+          }
+        });
+      }
+
       const { application, cloudWarning } = await submitDriverApplication({
         first_name: cleanFirst,
         last_name: cleanLast || undefined,
         dob,
         mobile_number: cleanPhone,
+        whatsapp_phone: cleanPhone,
         email: cleanEmail || undefined,
         vehicle_type: vehicleType,
         vehicle_number: cleanPlate,
+        seating_capacity:
+          vehicleType === 'Auto Rickshaw'
+            ? '3 Seater • Reserve & Local'
+            : '4 Seater • Reserve & Local',
         stand_area: cleanStand,
+        lat: capturedLat,
+        lng: capturedLng,
         self_photo_url: selfPhotoUrl,
         vehicle_photo_url: vehiclePhotoUrl,
       });
