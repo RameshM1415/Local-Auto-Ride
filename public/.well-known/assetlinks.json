@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.local_auto_ride.twa",
+      "sha256_cert_fingerprints": [
+        "CC:3F:75:B9:B1:4D:EC:EF:C6:FE:21:B8:BD:52:7D:A6:E6:5E:3E:DE:75:F6:A0:DB:86:0F:B8:07:7D:A5:F1:74"
+      ]
+    }
+  }
+]
