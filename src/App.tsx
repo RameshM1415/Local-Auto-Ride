@@ -17,6 +17,7 @@ import {
   SlidersHorizontal,
   Sun,
   User,
+  UserPlus,
   X,
   Zap,
 } from 'lucide-react';
@@ -1621,26 +1622,39 @@ export default function App() {
 
         {/* Driver Directory Grid */}
         {isLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-            {[1, 2, 3, 4, 5, 6].map((idx) => (
-              <div
-                key={idx}
-                className="rounded-2xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-slate-800 shadow-sm overflow-hidden animate-pulse"
-              >
-                <div className="aspect-[16/10] bg-slate-200/80 dark:bg-slate-800/70" />
-                <div className="p-4 space-y-3">
-                  <div className="h-5 w-2/3 rounded bg-slate-200 dark:bg-slate-800" />
-                  <div className="h-4 w-full rounded bg-slate-200/80 dark:bg-slate-800/80" />
-                  <div className="h-3.5 w-1/2 rounded bg-slate-200/70 dark:bg-slate-800/70" />
-                  <div className="h-12 w-full rounded-xl bg-slate-100 dark:bg-slate-800/60" />
-                  <div className="pt-2 grid grid-cols-3 gap-2">
-                    <div className="h-11 rounded-xl bg-slate-200 dark:bg-slate-800" />
-                    <div className="h-11 rounded-xl bg-slate-200 dark:bg-slate-800" />
-                    <div className="h-11 rounded-xl bg-slate-200 dark:bg-slate-800" />
-                  </div>
-                </div>
-              </div>
-            ))}
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-2xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-slate-800 shadow-sm dark:shadow-none p-10 sm:p-14 text-center max-w-lg mx-auto mt-6"
+          >
+            <Loader2 className="w-9 h-9 animate-spin text-[#FACC15] mx-auto" />
+            <p className="mt-4 text-sm sm:text-base font-extrabold text-[#0F172A] dark:text-white">
+              Loading live drivers...
+            </p>
+            <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              Checking verified Auto &amp; E-Rickshaw drivers in your area
+            </p>
+          </div>
+        ) : approvedDrivers.length === 0 ? (
+          <div className="rounded-2xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-slate-800 shadow-sm dark:shadow-none p-8 sm:p-12 text-center max-w-lg mx-auto mt-6">
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-amber-50 dark:bg-[#FACC15]/10 border border-amber-200 dark:border-[#FACC15]/25 flex items-center justify-center">
+              <CarFront className="w-7 h-7 text-amber-600 dark:text-[#FACC15]" />
+            </div>
+            <h2 className="mt-4 text-base sm:text-lg font-extrabold text-[#0F172A] dark:text-white leading-snug">
+              Abhi is area mein koi driver live nahi hai. Naye drivers jald hi judenge!
+            </h2>
+            <p className="mt-2 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+              Agar aap Auto ya E-Rickshaw (Toto) chalate hain, toh abhi register karke passengers se
+              direct bookings paayein.
+            </p>
+            <button
+              type="button"
+              onClick={() => setIsDriverJoiningOpen(true)}
+              className="mt-5 h-11 px-6 rounded-full bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.98] text-[#0F172A] font-extrabold text-sm inline-flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm"
+            >
+              <UserPlus className="w-4 h-4 stroke-[2.4]" />
+              <span>Join as Driver</span>
+            </button>
           </div>
         ) : filteredDrivers.length === 0 ? (
           <div className="rounded-2xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-slate-800 shadow-sm dark:shadow-none p-8 sm:p-12 text-center max-w-lg mx-auto mt-6">

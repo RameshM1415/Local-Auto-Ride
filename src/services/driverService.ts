@@ -1,4 +1,3 @@
-import { SAMPLE_DRIVERS } from '../data/sampleDrivers';
 import {
   DRIVERS_TABLE,
   isSupabaseConfigured,
@@ -43,7 +42,6 @@ export function recordLocalDriverApprover(mobileNumber: string, approvedBy: stri
 }
 
 function normalizeDriverRow(raw: Record<string, unknown>): Driver {
-  const sampleMatch = SAMPLE_DRIVERS.find((s) => s.id === raw.id);
   const mobile = String(raw.mobile_number ?? raw.phone ?? '');
   const cleanPhone = sanitizeMobileNumber(mobile);
   const localApprovers = readLocalDriverApprovers();
@@ -63,7 +61,7 @@ function normalizeDriverRow(raw: Record<string, unknown>): Driver {
     driver_pin:
       raw.driver_pin !== undefined && raw.driver_pin !== null && String(raw.driver_pin).trim() !== ''
         ? String(raw.driver_pin)
-        : (sampleMatch?.driver_pin ?? null),
+        : null,
     vehicle_type:
       raw.vehicle_type === 'Auto Rickshaw' ? 'Auto Rickshaw' : 'E-Rickshaw (Toto)',
     vehicle_number: String(raw.vehicle_number ?? ''),
@@ -93,21 +91,36 @@ function normalizeDriverRow(raw: Record<string, unknown>): Driver {
   };
 }
 
-function readLocalDrivers(): Driver[] {
+function purgeLegacyDemoDriversCache(): void {
+  if (typeof window === 'undefined') return;
   try {
     const raw = window.localStorage.getItem(LOCAL_STORAGE_KEY);
-    if (!raw) {
-      window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(SAMPLE_DRIVERS));
-      return [...SAMPLE_DRIVERS];
-    }
+    if (!raw) return;
     const parsed = JSON.parse(raw) as Record<string, unknown>[];
-    if (!Array.isArray(parsed) || parsed.length === 0) {
-      window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(SAMPLE_DRIVERS));
-      return [...SAMPLE_DRIVERS];
+    if (!Array.isArray(parsed) || parsed.some((item) => String(item?.id ?? '').startsWith('sample-'))) {
+      window.localStorage.removeItem(LOCAL_STORAGE_KEY);
     }
-    return parsed.map(normalizeDriverRow);
   } catch {
-    return [...SAMPLE_DRIVERS];
+    try {
+      window.localStorage.removeItem(LOCAL_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
+
+function readLocalDrivers(): Driver[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(LOCAL_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Record<string, unknown>[];
+    if (!Array.isArray(parsed) || parsed.length === 0) return [];
+    return parsed
+      .filter((item) => !String(item?.id ?? '').startsWith('sample-'))
+      .map(normalizeDriverRow);
+  } catch {
+    return [];
   }
 }
 
@@ -303,6 +316,8 @@ export async function uploadVehiclePhoto(file: File): Promise<string> {
 }
 
 export async function fetchAllDrivers(): Promise<{ drivers: Driver[]; usingFallback: boolean }> {
+  purgeLegacyDemoDriversCache();
+
   if (supabase && isSupabaseConfigured) {
     try {
       const { data, error } = await supabase
@@ -313,16 +328,18 @@ export async function fetchAllDrivers(): Promise<{ drivers: Driver[]; usingFallb
 
       if (!error && Array.isArray(data)) {
         return {
-          drivers: data.map((row) => normalizeDriverRow(row as Record<string, unknown>)),
+          drivers: data
+            .map((row) => normalizeDriverRow(row as Record<string, unknown>))
+            .filter((d) => !d.id.startsWith('sample-')),
           usingFallback: false,
         };
       }
     } catch {
-      // Gracefully fall back to local cache / sample drivers
+      // Never inject hardcoded/demo drivers on error
     }
   }
 
-  return { drivers: readLocalDrivers(), usingFallback: true };
+  return { drivers: [], usingFallback: false };
 }
 
 export async function findDriverByRegisteredPhone(
@@ -516,7 +533,7 @@ export async function fetchDriverForVerification(
     }
   }
 
-  const fromFallback = matchInList(fallbackDrivers) || matchInList(readLocalDrivers());
+  const fromFallback = matchInList(fallbackDrivers);
   if (fromFallback) {
     return { driver: fromFallback, error: '' };
   }

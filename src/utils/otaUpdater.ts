@@ -1,5 +1,3 @@
-import { registerSW } from 'virtual:pwa-register';
-
 const LAST_RELOADED_BUILD_KEY = 'lar_ota_last_reloaded_build_v1';
 const LAST_RELOAD_TS_KEY = 'lar_ota_last_reload_ts_v1';
 const RELOAD_COOLDOWN_MS = 10_000;
@@ -200,13 +198,11 @@ export function initOtaUpdater(): void {
       void performSilentReload('sw-controller', false);
     });
 
-    registerSW({
-      immediate: true,
-      onRegisteredSW(swUrl, registration) {
-        if (swUrl) {
-          swScriptUrl = swUrl;
-        }
-        if (registration) {
+    const registerServiceWorker = () => {
+      navigator.serviceWorker
+        .register('/sw.js', { scope: '/', updateViaCache: 'none' })
+        .then((registration) => {
+          swScriptUrl = '/sw.js';
           swRegistrationRef = registration;
 
           // If a new worker is already waiting, promote it immediately
@@ -222,15 +218,20 @@ export function initOtaUpdater(): void {
               }
             });
           });
-        }
 
-        void checkForAppUpdate('startup');
-      },
-      onRegisterError() {
-        // Still run server build-manifest OTA check in WebViews where SW is restricted
-        void checkForAppUpdate('startup');
-      },
-    });
+          void checkForAppUpdate('startup');
+        })
+        .catch(() => {
+          // Still run server build-manifest OTA check in WebViews where SW is restricted
+          void checkForAppUpdate('startup');
+        });
+    };
+
+    if (document.readyState === 'complete') {
+      registerServiceWorker();
+    } else {
+      window.addEventListener('load', registerServiceWorker, { once: true });
+    }
   } else {
     // WebView without Service Worker support — still check version.json for instant OTA updates
     void checkForAppUpdate('startup');
