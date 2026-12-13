@@ -157,8 +157,11 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<FilterOption>('all');
   const [userCoords, setUserCoords] = useState<Coordinates | null>(null);
-  const [filterToastMessage, setFilterToastMessage] = useState<string | null>(null);
-  const filterToastTimerRef = useRef<number | null>(null);
+  const [appToast, setAppToast] = useState<{
+    message: string;
+    variant: 'success' | 'warning';
+  } | null>(null);
+  const appToastTimerRef = useRef<number | null>(null);
   const locationRequestedRef = useRef(false);
 
   // Persistent Driver Session (stays logged in until explicit Logout)
@@ -861,8 +864,30 @@ export default function App() {
     setDriverExpiredMessage(RIDE_EXPIRED_MESSAGE);
   }, [activeDriverBooking, activeDriverBookingId]);
 
+  const showAppToast = useCallback(
+    (message: string, variant: 'success' | 'warning' = 'success', durationMs = 2400) => {
+      setAppToast({ message, variant });
+      if (appToastTimerRef.current !== null) {
+        window.clearTimeout(appToastTimerRef.current);
+      }
+      appToastTimerRef.current = window.setTimeout(() => {
+        setAppToast(null);
+        appToastTimerRef.current = null;
+      }, durationMs);
+    },
+    [],
+  );
+
   const handleCustomerContact = useCallback(
     (driver: Driver, channel: 'call' | 'whatsapp' | 'book') => {
+      if (!driver.is_available || driver.is_blocked) {
+        showAppToast(
+          'Driver Offline — Yeh driver abhi duty par nahi hai. Kripya Available (Online) driver chunein.',
+          'warning',
+          3600,
+        );
+        return;
+      }
       if (loggedInDriver) {
         if (channel === 'book') {
           setIsDriverRideOtpOpen(true);
@@ -873,7 +898,7 @@ export default function App() {
       }
       void triggerGeneratePickupOtp(driver);
     },
-    [loggedInDriver, triggerGeneratePickupOtp],
+    [loggedInDriver, triggerGeneratePickupOtp, showAppToast],
   );
 
   // Background nearest-chauraha sorting for ALL approved drivers (no 2 km cutoff)
@@ -991,8 +1016,8 @@ export default function App() {
 
   useEffect(() => {
     return () => {
-      if (filterToastTimerRef.current !== null) {
-        window.clearTimeout(filterToastTimerRef.current);
+      if (appToastTimerRef.current !== null) {
+        window.clearTimeout(appToastTimerRef.current);
       }
     };
   }, []);
@@ -1001,14 +1026,7 @@ export default function App() {
     setSearchQuery('');
     setActiveFilter('all');
     setUserCoords(null);
-    setFilterToastMessage('Filters reset');
-    if (filterToastTimerRef.current !== null) {
-      window.clearTimeout(filterToastTimerRef.current);
-    }
-    filterToastTimerRef.current = window.setTimeout(() => {
-      setFilterToastMessage(null);
-      filterToastTimerRef.current = null;
-    }, 2200);
+    showAppToast('Filters reset', 'success', 2200);
   };
 
   const hasActiveRideBadge = loggedInDriver
@@ -1458,7 +1476,7 @@ export default function App() {
       <footer className="mt-auto border-t border-[#E2E8F0] dark:border-slate-800/80 bg-white dark:bg-[#0B101C] transition-colors">
         <div className="max-w-6xl mx-auto px-4 py-6 pb-24 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className="text-sm font-bold text-[#0F172A] dark:text-white">
                 Local Auto Ride
               </span>
@@ -1472,6 +1490,12 @@ export default function App() {
             <p className="text-xs text-slate-500 dark:text-slate-500 max-w-md">
               Apne shahar aur gaon ke verified E-Rickshaw (Toto) aur Auto Rickshaw drivers se
               seedha sampark karein — bina kisi extra commission ke.
+            </p>
+            <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 pt-0.5 inline-flex items-center gap-1.5">
+              <span>Made in India</span>
+              <span role="img" aria-label="India flag" className="text-sm leading-none">
+                🇮🇳
+              </span>
             </p>
           </div>
 
@@ -1784,25 +1808,32 @@ export default function App() {
         isLoading={isLoadingVerifiedProfile}
         driver={verifiedProfileDriver}
         errorMessage={verifiedProfileError}
+        supportEmail={appSettings.support_email || 'localautoride@zohomail.in'}
         isDetailsExpanded={isVerifiedDetailsExpanded}
         onToggleDetails={() => setIsVerifiedDetailsExpanded((prev) => !prev)}
         onClose={handleCloseVerifiedProfile}
-        onBookRide={(driver) => {
-          handleCloseVerifiedProfile();
-          void triggerGeneratePickupOtp(driver);
-        }}
       />
 
-      {/* Brief Filter Reset Toast */}
-      {filterToastMessage && (
+      {/* App Toast (Filters Reset & Driver Offline Warning) */}
+      {appToast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-4"
+          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-4 w-full max-w-md flex justify-center"
         >
-          <div className="inline-flex items-center gap-2 rounded-full bg-slate-900/95 dark:bg-white text-white dark:text-slate-900 px-4 py-2 text-xs sm:text-sm font-bold shadow-lg border border-white/10 dark:border-slate-200 whitespace-nowrap">
-            <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0" />
-            <span>{filterToastMessage}</span>
+          <div
+            className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-bold shadow-xl border ${
+              appToast.variant === 'warning'
+                ? 'bg-[#0F172A] text-white border-amber-400/60 text-left'
+                : 'bg-slate-900/95 dark:bg-white text-white dark:text-slate-900 border-white/10 dark:border-slate-200 whitespace-nowrap rounded-full'
+            }`}
+          >
+            {appToast.variant === 'warning' ? (
+              <AlertTriangle className="w-4 h-4 text-[#FFD000] shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0" />
+            )}
+            <span className="leading-snug">{appToast.message}</span>
           </div>
         </div>
       )}

@@ -979,8 +979,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     {supportEmail}
                   </a>
                 </p>
-                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  Made in India
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 inline-flex items-center justify-center gap-1.5">
+                  <span>Made in India</span>
+                  <span role="img" aria-label="India flag" className="text-sm leading-none">
+                    🇮🇳
+                  </span>
                 </p>
               </footer>
             </div>
@@ -1410,8 +1413,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     {supportEmail}
                   </a>
                 </p>
-                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  Made in India
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 inline-flex items-center justify-center gap-1.5">
+                  <span>Made in India</span>
+                  <span role="img" aria-label="India flag" className="text-sm leading-none">
+                    🇮🇳
+                  </span>
                 </p>
               </footer>
             </div>

@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   BadgeCheck,
-  CalendarCheck,
   CarFront,
   Check,
   ChevronDown,
@@ -11,7 +10,6 @@ import {
   FileText,
   Loader2,
   MapPin,
-  PhoneCall,
   ShieldAlert,
   ShieldCheck,
   User,
@@ -20,13 +18,9 @@ import {
   Zap,
 } from 'lucide-react';
 import { fetchApplicationStatusByPhone } from '../services/driverApplicationService';
-import {
-  buildCallUrl,
-  buildWhatsAppUrl,
-  sanitizeMobileNumber,
-} from '../services/driverService';
+import { sanitizeMobileNumber } from '../services/driverService';
 import type { Driver, DriverApplication } from '../types/driver';
-import { AutoLogo, WhatsAppIcon } from './AutoLogo';
+import { AutoLogo } from './AutoLogo';
 import { getPermanentDriverId } from './DriverDigitalIdCard';
 import { VehicleImage } from './VehicleImage';
 
@@ -35,10 +29,10 @@ interface VerifiedDriverProfileModalProps {
   isLoading: boolean;
   driver: Driver | null;
   errorMessage: string;
+  supportEmail?: string;
   isDetailsExpanded: boolean;
   onToggleDetails: () => void;
   onClose: () => void;
-  onBookRide: (driver: Driver) => void;
 }
 
 function getInitials(name: string): string {
@@ -92,10 +86,10 @@ export const VerifiedDriverProfileModal: React.FC<VerifiedDriverProfileModalProp
   isLoading,
   driver,
   errorMessage,
+  supportEmail = 'localautoride@zohomail.in',
   isDetailsExpanded,
   onToggleDetails,
   onClose,
-  onBookRide,
 }) => {
   const driverId = driver?.id || '';
   const driverMobile = driver?.mobile_number || '';
@@ -691,37 +685,27 @@ export const VerifiedDriverProfileModal: React.FC<VerifiedDriverProfileModalProp
                 </section>
               )}
 
-              {/* Direct Action Buttons: Book Ride (Get OTP) | Call Driver | WhatsApp */}
-              <div className="space-y-2.5">
-                <button
-                  type="button"
-                  onClick={() => onBookRide(driver)}
-                  className="w-full h-12 rounded-2xl bg-[#FFD000] hover:bg-yellow-300 active:scale-[0.98] text-[#0F172A] font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
-                >
-                  <CalendarCheck className="w-5 h-5 shrink-0" />
-                  <span>Book Ride (Get OTP)</span>
-                </button>
-
-                <div className="grid grid-cols-2 gap-2.5">
+              {/* Clean Centered Footer Matching Main App Footer */}
+              <footer className="pt-6 pb-4 mt-2 border-t border-slate-200 dark:border-slate-800 text-center space-y-1.5">
+                <p className="text-sm font-extrabold text-[#0F172A] dark:text-white">
+                  Local Auto Ride
+                </p>
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Support:{' '}
                   <a
-                    href={buildCallUrl(driver.mobile_number)}
-                    className="h-12 rounded-2xl bg-white hover:bg-blue-50 dark:bg-[#111827] dark:hover:bg-blue-950/40 active:scale-[0.98] border-2 border-blue-600 dark:border-blue-500 text-blue-600 dark:text-blue-400 font-extrabold text-sm flex items-center justify-center gap-2 transition-all"
+                    href={`mailto:${supportEmail}?subject=${encodeURIComponent('Local Auto Ride Support Query')}`}
+                    className="font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
                   >
-                    <PhoneCall className="w-4 h-4 shrink-0" />
-                    <span>Call Driver</span>
+                    {supportEmail}
                   </a>
-
-                  <a
-                    href={buildWhatsAppUrl(driver.whatsapp_number || driver.mobile_number)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="h-12 rounded-2xl bg-[#16A34A] hover:bg-[#15803D] active:scale-[0.98] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition-all"
-                  >
-                    <WhatsAppIcon className="w-4 h-4 text-white shrink-0" />
-                    <span>WhatsApp</span>
-                  </a>
-                </div>
-              </div>
+                </p>
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 inline-flex items-center justify-center gap-1.5">
+                  <span>Made in India</span>
+                  <span role="img" aria-label="India flag" className="text-sm leading-none">
+                    🇮🇳
+                  </span>
+                </p>
+              </footer>
             </>
           )}
         </div>

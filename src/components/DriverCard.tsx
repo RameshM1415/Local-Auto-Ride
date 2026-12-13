@@ -35,6 +35,7 @@ function formatSeatingSubtitle(seatingInfo: string): string {
 
 export const DriverCard: React.FC<DriverCardProps> = ({ driver, onCustomerContact }) => {
   const seatingDisplay = formatSeatingSubtitle(driver.seating_info);
+  const isDriverOnline = Boolean(driver.is_available) && !driver.is_blocked;
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-2xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-slate-800 shadow-sm hover:shadow-md dark:shadow-none transition-all duration-200">
@@ -145,34 +146,70 @@ export const DriverCard: React.FC<DriverCardProps> = ({ driver, onCustomerContac
 
         {/* 3 Equal-Height Bottom Action Buttons: Call | WhatsApp | Book Ride */}
         <div className="mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800/80 grid grid-cols-3 gap-2">
-          <button
-            type="button"
-            onClick={() => onCustomerContact?.(driver, 'call')}
-            className="h-11 rounded-xl bg-white hover:bg-blue-50 dark:bg-[#111827] dark:hover:bg-blue-950/40 active:scale-[0.98] border-[1.5px] border-blue-600 dark:border-blue-500 text-blue-600 dark:text-blue-400 font-semibold text-xs sm:text-[13px] flex items-center justify-center gap-1.5 transition-all whitespace-nowrap cursor-pointer"
-          >
-            <PhoneCall className="w-3.5 h-3.5 shrink-0" />
-            <span>Call</span>
-          </button>
+          {isDriverOnline ? (
+            <>
+              <button
+                type="button"
+                onClick={() => onCustomerContact?.(driver, 'call')}
+                className="h-11 rounded-xl bg-white hover:bg-blue-50 dark:bg-[#111827] dark:hover:bg-blue-950/40 active:scale-[0.98] border-[1.5px] border-blue-600 dark:border-blue-500 text-blue-600 dark:text-blue-400 font-semibold text-xs sm:text-[13px] flex items-center justify-center gap-1.5 transition-all whitespace-nowrap cursor-pointer"
+              >
+                <PhoneCall className="w-3.5 h-3.5 shrink-0" />
+                <span>Call</span>
+              </button>
 
-          <a
-            href={buildWhatsAppUrl(driver.whatsapp_number || driver.mobile_number)}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => onCustomerContact?.(driver, 'whatsapp')}
-            className="h-11 rounded-xl bg-[#16A34A] hover:bg-[#15803D] active:scale-[0.98] text-white font-semibold text-xs sm:text-[13px] flex items-center justify-center gap-1.5 transition-all whitespace-nowrap shadow-xs"
-          >
-            <WhatsAppIcon className="w-3.5 h-3.5 text-white shrink-0" />
-            <span>WhatsApp</span>
-          </a>
+              <a
+                href={buildWhatsAppUrl(driver.whatsapp_number || driver.mobile_number)}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => onCustomerContact?.(driver, 'whatsapp')}
+                className="h-11 rounded-xl bg-[#16A34A] hover:bg-[#15803D] active:scale-[0.98] text-white font-semibold text-xs sm:text-[13px] flex items-center justify-center gap-1.5 transition-all whitespace-nowrap shadow-xs"
+              >
+                <WhatsAppIcon className="w-3.5 h-3.5 text-white shrink-0" />
+                <span>WhatsApp</span>
+              </a>
 
-          <button
-            type="button"
-            onClick={() => onCustomerContact?.(driver, 'book')}
-            className="h-11 rounded-xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.98] text-[#0F172A] font-bold text-xs sm:text-[13px] flex items-center justify-center gap-1.5 transition-all whitespace-nowrap shadow-xs cursor-pointer"
-          >
-            <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
-            <span>Book Ride</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => onCustomerContact?.(driver, 'book')}
+                className="h-11 rounded-xl bg-[#FACC15] hover:bg-yellow-300 active:scale-[0.98] text-[#0F172A] font-bold text-xs sm:text-[13px] flex items-center justify-center gap-1.5 transition-all whitespace-nowrap shadow-xs cursor-pointer"
+              >
+                <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>Book Ride</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                aria-disabled="true"
+                onClick={() => onCustomerContact?.(driver, 'call')}
+                className="h-11 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/80 text-slate-400 dark:text-slate-500 font-semibold text-xs sm:text-[13px] flex items-center justify-center gap-1.5 opacity-75 whitespace-nowrap cursor-not-allowed transition-opacity"
+              >
+                <PhoneCall className="w-3.5 h-3.5 shrink-0" />
+                <span>Call</span>
+              </button>
+
+              <button
+                type="button"
+                aria-disabled="true"
+                onClick={() => onCustomerContact?.(driver, 'whatsapp')}
+                className="h-11 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/80 text-slate-400 dark:text-slate-500 font-semibold text-xs sm:text-[13px] flex items-center justify-center gap-1.5 opacity-75 whitespace-nowrap cursor-not-allowed transition-opacity"
+              >
+                <WhatsAppIcon className="w-3.5 h-3.5 shrink-0" />
+                <span>WhatsApp</span>
+              </button>
+
+              <button
+                type="button"
+                aria-disabled="true"
+                onClick={() => onCustomerContact?.(driver, 'book')}
+                className="h-11 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/80 text-slate-400 dark:text-slate-500 font-bold text-xs sm:text-[13px] flex items-center justify-center gap-1.5 opacity-75 whitespace-nowrap cursor-not-allowed transition-opacity"
+              >
+                <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>Book Ride</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
     </article>

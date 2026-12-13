@@ -121,6 +121,9 @@ export default defineConfig(({command}) => {
             {
               urlPattern: ({request, url, sameOrigin}) =>
                 sameOrigin &&
+                !url.pathname.startsWith('/node_modules/') &&
+                !url.pathname.startsWith('/@') &&
+                !url.pathname.startsWith('/src/') &&
                 (request.destination === 'script' ||
                   request.destination === 'style' ||
                   /\.(?:js|mjs|css)$/i.test(url.pathname)),
@@ -206,9 +209,13 @@ export default defineConfig(({command}) => {
       },
     ],
     resolve: {
+      dedupe: ['react', 'react-dom'],
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
+    },
+    optimizeDeps: {
+      include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'qrcode.react'],
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
