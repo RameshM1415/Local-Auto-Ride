@@ -103,6 +103,18 @@ import {
   startIncomingRingtone,
   stopIncomingRingtone,
 } from './utils/rideAlerts';
+import {
+  enforceCleanUrlIfNeeded,
+  HOME_FILTER_STORAGE_KEY,
+  IN_APP_REFRESH_EVENT,
+  readInitialPersistedRoute,
+  readPersistedTab,
+  savePersistedRoute,
+  savePersistedTab,
+  setAllowVerifyDriverInUrl,
+  stripVerifyDriverParamFromUrl,
+  type PersistedAppRoute,
+} from './utils/routePersistence';
 
 const DRIVER_SESSION_STORAGE_KEY = 'local_auto_ride_driver_session_id';
 const RIDE_EXPIRED_MESSAGE = 'OTP Expire';
@@ -148,14 +160,73 @@ const FILTER_OPTIONS: { id: FilterOption; label: string }[] = [
   { id: 'available', label: 'Available Now' },
 ];
 
+const VALID_HOME_FILTERS: readonly FilterOption[] = [
+  'all',
+  'E-Rickshaw (Toto)',
+  'Auto Rickshaw',
+  'available',
+];
+
+function readInitialDriverId(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(DRIVER_SESSION_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function readInitialVerifyDriverQuery(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return new URLSearchParams(window.location.search).get('verify_driver')?.trim() || '';
+  } catch {
+    return '';
+  }
+}
+
 export default function App() {
   const { isDark, toggleTheme } = useTheme();
+
+  // Compute initial sessions + persisted route synchronously once so browser refresh restores the exact screen
+  const initialBootstrapRef = useRef<{
+    driverId: string | null;
+    agent: VerificationAgent | null;
+    hasAdmin: boolean;
+    verifyQuery: string;
+    route: PersistedAppRoute;
+  } | null>(null);
+
+  if (initialBootstrapRef.current === null) {
+    const driverId = readInitialDriverId();
+    const agent = getStoredLoggedInAgent();
+    const hasAdmin = hasStoredAdminSession();
+    const verifyQuery = readInitialVerifyDriverQuery();
+    setAllowVerifyDriverInUrl(Boolean(verifyQuery));
+    const persistedRoute = readInitialPersistedRoute({
+      hasAdmin,
+      hasAgent: Boolean(agent),
+      hasDriver: Boolean(driverId),
+    });
+    initialBootstrapRef.current = {
+      driverId,
+      agent,
+      hasAdmin,
+      verifyQuery,
+      route: verifyQuery ? 'home' : persistedRoute,
+    };
+  }
+
+  const initialBootstrap = initialBootstrapRef.current;
+
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [appSettings, setAppSettings] = useState<AppSettings>(() => readCachedAppSettings());
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeFilter, setActiveFilter] = useState<FilterOption>('all');
+  const [activeFilter, setActiveFilter] = useState<FilterOption>(() =>
+    readPersistedTab<FilterOption>(HOME_FILTER_STORAGE_KEY, VALID_HOME_FILTERS, 'all'),
+  );
   const [userCoords, setUserCoords] = useState<Coordinates | null>(null);
   const [appToast, setAppToast] = useState<{
     message: string;
@@ -165,19 +236,17 @@ export default function App() {
   const locationRequestedRef = useRef(false);
 
   // Persistent Driver Session (stays logged in until explicit Logout)
-  const [loggedInDriverId, setLoggedInDriverId] = useState<string | null>(() => {
-    try {
-      return window.localStorage.getItem(DRIVER_SESSION_STORAGE_KEY);
-    } catch {
-      return null;
-    }
-  });
+  const [loggedInDriverId, setLoggedInDriverId] = useState<string | null>(
+    () => initialBootstrap.driverId,
+  );
 
   // Persistent Field Agent Session (saved in localStorage as `loggedInAgent` until explicit Logout)
-  const [loggedInAgent, setLoggedInAgent] = useState<VerificationAgent | null>(() =>
-    getStoredLoggedInAgent(),
+  const [loggedInAgent, setLoggedInAgent] = useState<VerificationAgent | null>(
+    () => initialBootstrap.agent,
   );
-  const [isAgentDashboardOpen, setIsAgentDashboardOpen] = useState(false);
+  const [isAgentDashboardOpen, setIsAgentDashboardOpen] = useState(
+    () => initialBootstrap.route === 'agent-dashboard' && Boolean(initialBootstrap.agent),
+  );
 
   // Customer Pickup OTP state (generated strictly once per explicit click, never via useEffect)
   const [isCustomerOtpOpen, setIsCustomerOtpOpen] = useState(false);
@@ -195,7 +264,9 @@ export default function App() {
   const [activeCustomerBooking, setActiveCustomerBooking] = useState<RideBooking | null>(null);
   const [incomingCallBooking, setIncomingCallBooking] = useState<RideBooking | null>(null);
   const [isIncomingCallProcessing, setIsIncomingCallProcessing] = useState(false);
-  const [isCustomerActiveRideOpen, setIsCustomerActiveRideOpen] = useState(false);
+  const [isCustomerActiveRideOpen, setIsCustomerActiveRideOpen] = useState(
+    () => initialBootstrap.route === 'my-rides' && !initialBootstrap.driverId,
+  );
   const [customerExpiredMessage, setCustomerExpiredMessage] = useState('');
   const answeredCustomerCallIdRef = useRef<string | null>(null);
   const ringingCustomerCallIdRef = useRef<string | null>(null);
@@ -206,35 +277,47 @@ export default function App() {
   const [activeDriverBooking, setActiveDriverBooking] = useState<RideBooking | null>(null);
   const [driverExpiredMessage, setDriverExpiredMessage] = useState('');
 
-  // Other Modals & Driver Header Duty Toggle
-  const [isDriverRideOtpOpen, setIsDriverRideOtpOpen] = useState(false);
+  // Other Modals & Driver Header Duty Toggle (restored from persisted route on refresh)
+  const [isDriverRideOtpOpen, setIsDriverRideOtpOpen] = useState(
+    () => initialBootstrap.route === 'my-rides' && Boolean(initialBootstrap.driverId),
+  );
   const [isTogglingHeaderDuty, setIsTogglingHeaderDuty] = useState(false);
-  const [isSupportCareOpen, setIsSupportCareOpen] = useState(false);
-  const [isRideHistoryOpen, setIsRideHistoryOpen] = useState(false);
-  const [rideHistoryList, setRideHistoryList] = useState<RideBooking[]>([]);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isDriverJoiningOpen, setIsDriverJoiningOpen] = useState(false);
+  const [isSupportCareOpen, setIsSupportCareOpen] = useState(
+    () => initialBootstrap.route === 'support',
+  );
+  const [isRideHistoryOpen, setIsRideHistoryOpen] = useState(
+    () => initialBootstrap.route === 'history',
+  );
+  const [rideHistoryList, setRideHistoryList] = useState<RideBooking[]>(() =>
+    initialBootstrap.route === 'history' ? getRecentRideHistory() : [],
+  );
+  const [isSettingsOpen, setIsSettingsOpen] = useState(
+    () => initialBootstrap.route === 'profile' || initialBootstrap.route === 'driver-dashboard',
+  );
+  const [settingsView, setSettingsView] = useState<'general' | 'driver-dashboard'>(() =>
+    initialBootstrap.route === 'driver-dashboard' && Boolean(initialBootstrap.driverId)
+      ? 'driver-dashboard'
+      : 'general',
+  );
+  const [isDriverJoiningOpen, setIsDriverJoiningOpen] = useState(
+    () => initialBootstrap.route === 'driver-joining',
+  );
   const [isVerificationPortalOpen, setIsVerificationPortalOpen] = useState(false);
   const [prefillDriverLoginPhone, setPrefillDriverLoginPhone] = useState('');
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
-  // Persistent Owner Admin session (restored automatically on refresh until explicit Logout)
-  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(() =>
-    hasStoredAdminSession(),
+  // Persistent Owner Admin session (restored automatically on refresh when on Admin Dashboard)
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(
+    () => initialBootstrap.hasAdmin,
   );
   const [isAdminLoginOpen, setIsAdminLoginOpen] = useState(false);
-  const [isAdminDashboardOpen, setIsAdminDashboardOpen] = useState<boolean>(() =>
-    hasStoredAdminSession(),
+  const [isAdminDashboardOpen, setIsAdminDashboardOpen] = useState<boolean>(
+    () => initialBootstrap.route === 'admin-dashboard' && initialBootstrap.hasAdmin,
   );
 
   // Official QR Driver Verification Sheet (?verify_driver=...)
-  const [verifyDriverQuery, setVerifyDriverQuery] = useState<string>(() => {
-    if (typeof window === 'undefined') return '';
-    try {
-      return new URLSearchParams(window.location.search).get('verify_driver')?.trim() || '';
-    } catch {
-      return '';
-    }
-  });
+  const [verifyDriverQuery, setVerifyDriverQuery] = useState<string>(
+    () => initialBootstrap.verifyQuery,
+  );
   const [verifiedProfileDriver, setVerifiedProfileDriver] = useState<Driver | null>(null);
   const [isLoadingVerifiedProfile, setIsLoadingVerifiedProfile] = useState(false);
   const [verifiedProfileError, setVerifiedProfileError] = useState('');
@@ -243,7 +326,13 @@ export default function App() {
 
   useEffect(() => {
     isViewingVerifiedProfileRef.current = Boolean(verifyDriverQuery);
+    setAllowVerifyDriverInUrl(Boolean(verifyDriverQuery));
   }, [verifyDriverQuery]);
+
+  // Persist Home filter tab across refreshes
+  useEffect(() => {
+    savePersistedTab(HOME_FILTER_STORAGE_KEY, activeFilter);
+  }, [activeFilter]);
 
   // 4-tap secret admin access within 2 seconds
   const tapTimestampsRef = useRef<number[]>([]);
@@ -1037,28 +1126,65 @@ export default function App() {
             activeCustomerBooking.status === 'pending'),
       );
 
+  const clearVerifyDriverOverlay = useCallback((targetRoute?: PersistedAppRoute) => {
+    setAllowVerifyDriverInUrl(false);
+    setVerifyDriverQuery('');
+    setVerifiedProfileDriver(null);
+    setVerifiedProfileError('');
+    setIsLoadingVerifiedProfile(false);
+    setIsVerifiedDetailsExpanded(false);
+    stripVerifyDriverParamFromUrl(targetRoute);
+    // Double-check after useBackHandler reconciles browser history (`history.go(-1)`)
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        enforceCleanUrlIfNeeded();
+      }, 80);
+    }
+  }, []);
+
   const openActiveRideScreen = () => {
+    if (verifyDriverQuery) clearVerifyDriverOverlay('my-rides');
     setIsRideHistoryOpen(false);
     setIsSettingsOpen(false);
-    if (loggedInDriver) {
+    setSettingsView('general');
+    if (loggedInDriver || loggedInDriverId) {
+      setIsCustomerActiveRideOpen(false);
       setIsDriverRideOtpOpen(true);
     } else {
+      setIsDriverRideOtpOpen(false);
       setIsCustomerActiveRideOpen(true);
     }
   };
 
   const openRideHistoryScreen = () => {
+    if (verifyDriverQuery) clearVerifyDriverOverlay('history');
     setRideHistoryList(getRecentRideHistory());
     setIsCustomerActiveRideOpen(false);
+    setIsDriverRideOtpOpen(false);
     setIsSettingsOpen(false);
+    setSettingsView('general');
     setIsRideHistoryOpen(true);
   };
 
   const openHomeScreen = () => {
+    if (verifyDriverQuery) clearVerifyDriverOverlay('home');
     setIsCustomerActiveRideOpen(false);
+    setIsDriverRideOtpOpen(false);
     setIsRideHistoryOpen(false);
     setIsSettingsOpen(false);
+    setSettingsView('general');
+    setIsSupportCareOpen(false);
+    setIsDriverJoiningOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openProfileScreen = () => {
+    if (verifyDriverQuery) clearVerifyDriverOverlay('profile');
+    setIsCustomerActiveRideOpen(false);
+    setIsDriverRideOtpOpen(false);
+    setIsRideHistoryOpen(false);
+    setSettingsView('general');
+    setIsSettingsOpen(true);
   };
 
   const handleCloseCustomerActiveRide = () => {
@@ -1070,22 +1196,97 @@ export default function App() {
   };
 
   const handleCloseVerifiedProfile = useCallback(() => {
-    setVerifyDriverQuery('');
-    setVerifiedProfileDriver(null);
-    setVerifiedProfileError('');
-    setIsLoadingVerifiedProfile(false);
-    setIsVerifiedDetailsExpanded(false);
-    try {
-      const url = new URL(window.location.href);
-      if (url.searchParams.has('verify_driver')) {
-        url.searchParams.delete('verify_driver');
-        const nextUrl = `${url.pathname}${url.search}${url.hash}`;
-        window.history.replaceState(window.history.state, '', nextUrl);
-      }
-    } catch {
-      // Ignore history URL update errors
+    clearVerifyDriverOverlay('home');
+  }, [clearVerifyDriverOverlay]);
+
+  // Automatically strip `?verify_driver=...` if the user navigates into any dashboard/tab/view
+  useEffect(() => {
+    if (!verifyDriverQuery) return;
+    const hasNavigatedElsewhere =
+      isAdminDashboardOpen ||
+      isAgentDashboardOpen ||
+      isSettingsOpen ||
+      isRideHistoryOpen ||
+      isCustomerActiveRideOpen ||
+      isDriverRideOtpOpen ||
+      isSupportCareOpen ||
+      isDriverJoiningOpen;
+
+    if (hasNavigatedElsewhere) {
+      clearVerifyDriverOverlay();
     }
-  }, []);
+  }, [
+    verifyDriverQuery,
+    isAdminDashboardOpen,
+    isAgentDashboardOpen,
+    isSettingsOpen,
+    isRideHistoryOpen,
+    isCustomerActiveRideOpen,
+    isDriverRideOtpOpen,
+    isSupportCareOpen,
+    isDriverJoiningOpen,
+    clearVerifyDriverOverlay,
+  ]);
+
+  // Derive & persist current active screen route in storage + URL hash so refresh keeps the exact screen
+  const currentPersistedRoute: PersistedAppRoute = isAdminDashboardOpen
+    ? 'admin-dashboard'
+    : isAgentDashboardOpen
+      ? 'agent-dashboard'
+      : isDriverJoiningOpen
+        ? 'driver-joining'
+        : isSupportCareOpen
+          ? 'support'
+          : isSettingsOpen
+            ? settingsView === 'driver-dashboard' && Boolean(loggedInDriverId)
+              ? 'driver-dashboard'
+              : 'profile'
+            : isRideHistoryOpen
+              ? 'history'
+              : isCustomerActiveRideOpen || isDriverRideOtpOpen
+                ? 'my-rides'
+                : 'home';
+
+  useEffect(() => {
+    if (verifyDriverQuery) return;
+    savePersistedRoute(currentPersistedRoute, true);
+  }, [currentPersistedRoute, verifyDriverQuery]);
+
+  // Smooth in-app Refresh button: fetches fresh live Supabase records in place without resetting route/tab
+  const handleInAppRefresh = useCallback(async () => {
+    setIsRefreshing(true);
+    try {
+      const tasks: Promise<unknown>[] = [
+        fetchAllDrivers().then(({ drivers: loaded }) => setDrivers(loaded)),
+        syncAppSettingsLive(),
+      ];
+
+      if (activeCustomerBookingId) {
+        tasks.push(
+          fetchRideBookingById(activeCustomerBookingId).then((latest) => {
+            if (latest) setActiveCustomerBooking(latest);
+          }),
+        );
+      }
+      if (activeDriverBookingId) {
+        tasks.push(
+          fetchRideBookingById(activeDriverBookingId).then((latest) => {
+            if (latest) setActiveDriverBooking(latest);
+          }),
+        );
+      }
+
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event(IN_APP_REFRESH_EVENT));
+      }
+
+      await Promise.allSettled(tasks);
+      setRideHistoryList(getRecentRideHistory());
+      showAppToast('Live data updated', 'success', 2000);
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [activeCustomerBookingId, activeDriverBookingId, syncAppSettingsLive, showAppToast]);
 
   // Automatically fetch live driver profile from Supabase when opened with ?verify_driver=...
   useEffect(() => {
@@ -1149,7 +1350,10 @@ export default function App() {
   });
   useBackHandler('admin-login', isAdminLoginOpen, () => setIsAdminLoginOpen(false));
   useBackHandler('admin-dashboard', isAdminDashboardOpen, () => setIsAdminDashboardOpen(false));
-  useBackHandler('settings-modal', isSettingsOpen, () => setIsSettingsOpen(false));
+  useBackHandler('settings-modal', isSettingsOpen, () => {
+    setIsSettingsOpen(false);
+    setSettingsView('general');
+  });
   useBackHandler('agent-dashboard', isAgentDashboardOpen, () => setIsAgentDashboardOpen(false));
   useBackHandler('driver-joining', isDriverJoiningOpen, () => setIsDriverJoiningOpen(false));
   useBackHandler('verification-portal', isVerificationPortalOpen, () =>
@@ -1217,9 +1421,11 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => loadDrivers(true)}
-              aria-label="Refresh driver list"
-              title="Refresh list"
+              onClick={() => {
+                void handleInAppRefresh();
+              }}
+              aria-label="Refresh live data"
+              title="Refresh live data"
               className="w-10 h-10 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.96] shadow-sm text-slate-900 flex items-center justify-center transition-all cursor-pointer"
             >
               <RefreshCw
@@ -1273,7 +1479,7 @@ export default function App() {
             ) : (
               <button
                 type="button"
-                onClick={() => setIsSettingsOpen(true)}
+                onClick={openProfileScreen}
                 aria-label="Open Settings and Driver Portal"
                 title="Settings"
                 className="w-10 h-10 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.96] shadow-sm text-slate-900 flex items-center justify-center transition-all cursor-pointer"
@@ -1587,7 +1793,7 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() => setIsSettingsOpen(true)}
+            onClick={openProfileScreen}
             className={`flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
               activeBottomTab === 'profile'
                 ? 'text-blue-600 dark:text-[#FACC15]'
@@ -1716,11 +1922,17 @@ export default function App() {
                 : 'Track active ride & driver location'
         }
         initialDriverLoginPhone={prefillDriverLoginPhone}
+        initialView={settingsView}
+        onViewChange={setSettingsView}
         onConsumePrefillPhone={() => setPrefillDriverLoginPhone('')}
-        onClose={() => setIsSettingsOpen(false)}
+        onClose={() => {
+          setIsSettingsOpen(false);
+          setSettingsView('general');
+        }}
         onOpenActiveRide={() => {
           setIsSettingsOpen(false);
-          if (loggedInDriver) {
+          setSettingsView('general');
+          if (loggedInDriver || loggedInDriverId) {
             setIsDriverRideOtpOpen(true);
           } else {
             setIsCustomerActiveRideOpen(true);

@@ -47,6 +47,12 @@ import {
 } from '../services/driverService';
 import type { Driver, DriverApplication, VehicleType, VerificationAgent } from '../types/driver';
 import { hasValidCoordinates } from '../utils/location';
+import {
+  AGENT_TAB_STORAGE_KEY,
+  IN_APP_REFRESH_EVENT,
+  readPersistedTab,
+  savePersistedTab,
+} from '../utils/routePersistence';
 import { WhatsAppIcon } from './AutoLogo';
 
 interface AgentDashboardModalProps {
@@ -70,6 +76,8 @@ interface WelcomeKitData {
   whatsappUrl: string;
 }
 
+const AGENT_TABS: readonly AgentTab[] = ['pending', 'fast-kyc'];
+
 export const AgentDashboardModal: React.FC<AgentDashboardModalProps> = ({
   isOpen,
   agent,
@@ -77,7 +85,13 @@ export const AgentDashboardModal: React.FC<AgentDashboardModalProps> = ({
   onLogout,
   onDriverApproved,
 }) => {
-  const [activeTab, setActiveTab] = useState<AgentTab>('pending');
+  const [activeTab, setActiveTab] = useState<AgentTab>(() =>
+    readPersistedTab<AgentTab>(AGENT_TAB_STORAGE_KEY, AGENT_TABS, 'pending'),
+  );
+
+  useEffect(() => {
+    savePersistedTab(AGENT_TAB_STORAGE_KEY, activeTab);
+  }, [activeTab]);
   const [applications, setApplications] = useState<DriverApplication[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -149,7 +163,13 @@ export const AgentDashboardModal: React.FC<AgentDashboardModalProps> = ({
       },
     });
 
+    const handleInAppRefresh = () => {
+      void loadApplications();
+    };
+    window.addEventListener(IN_APP_REFRESH_EVENT, handleInAppRefresh);
+
     return () => {
+      window.removeEventListener(IN_APP_REFRESH_EVENT, handleInAppRefresh);
       unsubscribe();
     };
   }, [isOpen, agent, loadApplications]);

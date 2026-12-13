@@ -70,6 +70,8 @@ interface SettingsModalProps {
   hasActiveRide: boolean;
   activeRideSubtitle: string;
   initialDriverLoginPhone?: string;
+  initialView?: 'general' | 'driver-dashboard';
+  onViewChange?: (view: 'general' | 'driver-dashboard') => void;
   onConsumePrefillPhone?: () => void;
   onClose: () => void;
   onOpenActiveRide: () => void;
@@ -93,6 +95,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   hasActiveRide,
   activeRideSubtitle,
   initialDriverLoginPhone,
+  initialView = 'general',
+  onViewChange,
   onConsumePrefillPhone,
   onClose,
   onOpenActiveRide,
@@ -106,8 +110,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClearCacheAndReload,
   onOpenFullPrivacy,
 }) => {
-  // Navigation view inside Settings
-  const [view, setView] = useState<SettingsView>('general');
+  // Navigation view inside Settings (restores driver-dashboard across page refresh when active)
+  const [view, setView] = useState<SettingsView>(() =>
+    initialView === 'driver-dashboard' && loggedInDriverId ? 'driver-dashboard' : 'general',
+  );
 
   // General Settings state
   const [isClearingCache, setIsClearingCache] = useState(false);
@@ -184,7 +190,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   };
 
-  // Always open on the clean General Settings screen (or jump to Driver Login if prefilled after approval)
+  // Restore persisted Driver Dashboard on refresh, or jump to Driver Login if prefilled after approval
   const wasOpenRef = useRef(false);
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
@@ -200,12 +206,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         setLoginPhone(prefill);
         setView('driver-login-phone');
         onConsumePrefillPhone?.();
+      } else if (initialView === 'driver-dashboard' && loggedInDriverId) {
+        setView('driver-dashboard');
       } else {
         setView('general');
       }
     }
     wasOpenRef.current = isOpen;
-  }, [isOpen, initialDriverLoginPhone, activeDriver, onConsumePrefillPhone]);
+  }, [isOpen, initialDriverLoginPhone, initialView, loggedInDriverId, activeDriver, onConsumePrefillPhone]);
+
+  // Notify parent whenever user enters/leaves the Driver Dashboard so page refresh restores it
+  useEffect(() => {
+    if (!isOpen) return;
+    onViewChange?.(view === 'driver-dashboard' ? 'driver-dashboard' : 'general');
+  }, [isOpen, view, onViewChange]);
+
+  // If driver logs out or session is invalidated while on driver-dashboard, return cleanly to general
+  useEffect(() => {
+    if (view === 'driver-dashboard' && !loggedInDriverId) {
+      setView('general');
+    }
+  }, [view, loggedInDriverId]);
 
   useEffect(() => {
     return () => {
@@ -1159,6 +1180,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* ===================================================== */}
           {/* VIEW 4: DRIVER DASHBOARD (AFTER LOGIN)                */}
           {/* ===================================================== */}
+          {view === 'driver-dashboard' && !activeDriver && loggedInDriverId && (
+            <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-10 text-center space-y-3">
+              <Loader2 className="w-8 h-8 animate-spin text-amber-500 mx-auto" />
+              <p className="text-sm font-bold text-slate-800 dark:text-white">
+                Loading Driver Dashboard...
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Fetching your live profile and Verified Driver ID Card from Supabase
+              </p>
+            </div>
+          )}
+
           {view === 'driver-dashboard' && activeDriver && (
             <div className="space-y-5">
               {/* 3D Colourful Premium Digital Driver ID Card */}

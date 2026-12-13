@@ -89,6 +89,12 @@ import { AdminDriverDetailsModal } from './AdminDriverDetailsModal';
 import { AdminSettingsModal } from './AdminSettingsModal';
 import { WhatsAppIcon } from './AutoLogo';
 import { VehicleImage } from './VehicleImage';
+import {
+  ADMIN_TAB_STORAGE_KEY,
+  IN_APP_REFRESH_EVENT,
+  readPersistedTab,
+  savePersistedTab,
+} from '../utils/routePersistence';
 
 interface AdminDashboardModalProps {
   isOpen: boolean;
@@ -102,6 +108,8 @@ interface AdminDashboardModalProps {
 
 type AdminTab = 'live' | 'pending' | 'complaints' | 'bookings';
 
+const ADMIN_TABS: readonly AdminTab[] = ['live', 'pending', 'complaints', 'bookings'];
+
 export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   isOpen,
   drivers,
@@ -111,7 +119,13 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   onDriversChange,
   onAppSettingsChanged,
 }) => {
-  const [activeTab, setActiveTab] = useState<AdminTab>('live');
+  const [activeTab, setActiveTab] = useState<AdminTab>(() =>
+    readPersistedTab<AdminTab>(ADMIN_TAB_STORAGE_KEY, ADMIN_TABS, 'live'),
+  );
+
+  useEffect(() => {
+    savePersistedTab(ADMIN_TAB_STORAGE_KEY, activeTab);
+  }, [activeTab]);
   const [isAdminSettingsOpen, setIsAdminSettingsOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -352,7 +366,14 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
       },
     });
 
+    const handleInAppRefresh = () => {
+      void onSyncDrivers();
+      void syncAllAdminTables(true);
+    };
+    window.addEventListener(IN_APP_REFRESH_EVENT, handleInAppRefresh);
+
     return () => {
+      window.removeEventListener(IN_APP_REFRESH_EVENT, handleInAppRefresh);
       unsubscribeRealtime();
       if (liveAlertTimerRef.current !== null) {
         window.clearTimeout(liveAlertTimerRef.current);

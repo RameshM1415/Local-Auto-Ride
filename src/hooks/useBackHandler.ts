@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { enforceCleanUrlIfNeeded } from '../utils/routePersistence';
 
 interface BackLayer {
   id: string;
@@ -31,6 +32,7 @@ function handleGlobalPopState(): void {
       window.clearTimeout(ignoreResetTimer);
       ignoreResetTimer = null;
     }
+    enforceCleanUrlIfNeeded();
     return;
   }
 
@@ -46,6 +48,11 @@ function handleGlobalPopState(): void {
     } catch {
       // Never allow a modal close callback error to corrupt history state
     }
+  }
+  if (typeof queueMicrotask === 'function') {
+    queueMicrotask(enforceCleanUrlIfNeeded);
+  } else {
+    enforceCleanUrlIfNeeded();
   }
 }
 
